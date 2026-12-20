@@ -1040,6 +1040,26 @@ describe('admin UsageTable deleted-user badge', () => {
   })
 })
 
+describe('admin UsageTable user notes column', () => {
+  it('renders notes as text and uses a dash for missing notes', () => {
+    const wrapper = mount(UsageTable, {
+      props: { data: [
+        { ...baseImageRow, request_id: 'notes', user_notes: '  Team <b>A</b>  ' },
+        { ...baseImageRow, request_id: 'empty', user_notes: '   ' },
+        { ...baseImageRow, request_id: 'missing' },
+      ], loading: false, columns: [{ key: 'user_notes', label: 'User Notes' }] },
+      global: { stubs: {
+        DataTable: { props: ['data'], template: '<div><div v-for="row in data" :key="row.request_id" :data-id="row.request_id"><slot name="cell-user_notes" :row="row" /></div></div>' },
+        EmptyState: true, Icon: true, Teleport: true,
+      } },
+    })
+    expect(wrapper.get('[data-id="notes"]').text()).toBe('Team <b>A</b>')
+    expect(wrapper.find('[data-id="notes"] b').exists()).toBe(false)
+    expect(wrapper.get('[data-id="empty"]').text()).toBe('-')
+    expect(wrapper.get('[data-id="missing"]').text()).toBe('-')
+  })
+})
+
 describe('admin UsageTable username column', () => {
   const DataTableStubWithUsername = {
     props: ['data'],

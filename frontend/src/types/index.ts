@@ -1919,6 +1919,8 @@ export interface UsageLogAccountSummary {
 }
 
 export interface AdminUsageLog extends UsageLog {
+  // Administrator notes are never part of the regular user's usage response.
+  user_notes?: string
   upstream_model?: string | null
   upstream_reasoning_effort?: string | null
   upstream_response_model?: string | null
@@ -2146,6 +2148,7 @@ export interface UserUsageTrendPoint {
   user_id: number
   email: string
   username: string
+  notes?: string
   requests: number
   tokens: number
   cost: number // 标准计费

@@ -4,6 +4,13 @@ The custom implementation revision follows `MAJOR.MINOR.PATCH-custom.N`.
 Local changes advance only N. Synchronizing an official stable upstream Release
 advances only MAJOR.MINOR.PATCH and preserves N.
 
+## Administrator user notes
+
+Dashboard user-trend legends prefer the user's administrator note, falling back
+to username, email and user ID. Usage Records offers a User Notes column in its
+existing column settings. It starts hidden and preserves saved column choices.
+Notes are returned only by administrator endpoints, not public usage responses.
+
 ## Intelligence checks
 
 Open Intelligence Checks beside Accounts in the administrator sidebar. It embeds

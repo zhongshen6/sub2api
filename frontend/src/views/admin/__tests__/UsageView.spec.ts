@@ -34,6 +34,7 @@ const messages: Record<string, string> = {
   'admin.usage.failedToLoadUser': 'Failed to load user',
   'admin.usage.user': 'User',
   'admin.usage.username': 'Username',
+  'admin.usage.userNotes': 'User Notes',
 	'admin.usage.requestId': 'Request ID',
 	'admin.usage.upstreamRequestId': 'Upstream ID',
 	'usage.requestedModel': 'Requested model',
@@ -522,7 +523,7 @@ describe('admin UsageView request ID column visibility', () => {
     )
     expect(localStorage.setItem).toHaveBeenCalledWith(
       'usage-hidden-columns-version',
-      'upstream-request-id-hidden-by-default',
+      'user-notes-hidden-by-default',
     )
   })
 
@@ -564,6 +565,39 @@ describe('admin UsageView request ID column visibility', () => {
 
     expect(usageTable.props('columns')).toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'upstream_request_id', label: 'Upstream ID' })]),
+    )
+  })
+
+  it('adds optional user notes without resetting saved visible columns', async () => {
+    vi.mocked(localStorage.getItem).mockImplementation(key => {
+      if (key === 'usage-hidden-columns') return JSON.stringify(['account'])
+      if (key === 'usage-hidden-columns-version') return 'upstream-request-id-hidden-by-default'
+      return null
+    })
+    const wrapper = mountRouteFilteredUsageView()
+    await wrapper.vm.$nextTick()
+    const table = wrapper.findComponent(UsageTableStub)
+    const keys = () => table.props('columns').map((column: { key: string }) => column.key)
+    expect(keys()).not.toContain('user_notes')
+    expect(keys()).not.toContain('account')
+    expect(keys()).toContain('request_id')
+    expect(keys()).toContain('upstream_request_id')
+    await wrapper.get('button[title="admin.users.columnSettings"]').trigger('click')
+    await wrapper.get('[data-testid="usage-column-toggle-user_notes"]').trigger('click')
+    expect(keys()).toContain('user_notes')
+    expect(localStorage.setItem).toHaveBeenCalledWith('usage-hidden-columns', JSON.stringify(['account']))
+  })
+
+  it('restores an explicitly enabled notes column', async () => {
+    vi.mocked(localStorage.getItem).mockImplementation(key => {
+      if (key === 'usage-hidden-columns') return JSON.stringify(['account'])
+      if (key === 'usage-hidden-columns-version') return 'user-notes-hidden-by-default'
+      return null
+    })
+    const wrapper = mountRouteFilteredUsageView()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findComponent(UsageTableStub).props('columns')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'user_notes', label: 'User Notes' })]),
     )
   })
 

@@ -797,7 +797,12 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 	}
 	usageLog := usageLogFromServiceUser(l)
 	usageLog.UpstreamEndpoint = l.UpstreamEndpoint
+	userNotes := ""
+	if l.User != nil {
+		userNotes = l.User.Notes
+	}
 	return &AdminUsageLog{
+		UserNotes:               userNotes,
 		UsageLog:                usageLog,
 		UpstreamModel:           l.UpstreamModel,
 		UpstreamReasoningEffort: adminUpstreamReasoningEffort(l),

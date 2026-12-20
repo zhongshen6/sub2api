@@ -8,6 +8,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestUsageLogNotesAreAdminOnly(t *testing.T) {
+	log := &service.UsageLog{User: &service.User{ID: 7, Email: "a@test.com", Notes: "private-admin-note"}}
+	admin := UsageLogFromServiceAdmin(log)
+	require.Equal(t, "private-admin-note", admin.UserNotes)
+	public, err := json.Marshal(UsageLogFromService(log))
+	require.NoError(t, err)
+	require.NotContains(t, string(public), "private-admin-note")
+	require.NotContains(t, string(public), "user_notes")
+	// Missing/deleted relations have no note, rather than a stale association.
+	require.Empty(t, UsageLogFromServiceAdmin(&service.UsageLog{}).UserNotes)
+}
+
 func TestUsageLogFromService_IncludesOpenAIWSMode(t *testing.T) {
 	t.Parallel()
 

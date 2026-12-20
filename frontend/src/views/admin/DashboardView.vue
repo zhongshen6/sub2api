@@ -521,6 +521,9 @@ const userTrendChartData = computed(() => {
   if (!userTrend.value?.length) return null
 
   const getDisplayName = (point: UserUsageTrendPoint): string => {
+    const notes = point.notes?.trim()
+    if (notes) return notes
+
     const username = point.username?.trim()
     if (username) {
       return username

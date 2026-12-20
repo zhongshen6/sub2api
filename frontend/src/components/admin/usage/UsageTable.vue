@@ -53,6 +53,11 @@
           <span class="text-sm text-gray-900 dark:text-white">{{ row.api_key?.name || '-' }}</span>
         </template>
 
+        <template #cell-user_notes="{ row }">
+          <span v-if="row.user_notes?.trim()" class="whitespace-pre-wrap break-words text-sm text-gray-900 dark:text-white">{{ row.user_notes.trim() }}</span>
+          <span v-else class="text-sm text-gray-400 dark:text-gray-500">-</span>
+        </template>
+
         <template #cell-account="{ row }">
           <span class="text-sm text-gray-900 dark:text-white">{{ row.account?.name || '-' }}</span>
         </template>

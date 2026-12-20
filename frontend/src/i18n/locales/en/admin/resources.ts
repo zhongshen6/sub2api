@@ -522,6 +522,7 @@ export default {
       selectedUser: 'Selected',
       user: 'User',
       username: 'Username',
+      userNotes: 'User Notes',
       account: 'Account',
       group: 'Group',
       requestId: 'Request ID',

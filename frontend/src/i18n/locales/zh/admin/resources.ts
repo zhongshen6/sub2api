@@ -519,6 +519,7 @@ export default {
       selectedUser: '已选择',
       user: '用户',
       username: '用户名',
+      userNotes: '用户备注',
       account: '账户',
       group: '分组',
       requestId: '请求ID',

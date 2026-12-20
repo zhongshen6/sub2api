@@ -143,6 +143,29 @@ describe('admin DashboardView', () => {
     expect(chart.props('data').datasets[0].data).toEqual([5])
   })
 
+  it('prefers notes and preserves name fallbacks without merging equal labels', async () => {
+    // Labels can repeat; grouping must still follow the user's identity.
+    const point = { date: '2026-01-01', requests: 1, tokens: 10, cost: 1, actual_cost: 1 }
+    getUserUsageTrend.mockResolvedValueOnce({ trend: [
+      { ...point, user_id: 1, notes: '  Team A  ', username: 'alice', email: 'a@test.com' },
+      { ...point, user_id: 2, notes: 'Team A', username: 'bob', email: 'b@test.com' },
+      { ...point, user_id: 3, notes: '  ', username: 'fallback-name', email: 'c@test.com' },
+      { ...point, user_id: 4, notes: '', username: '', email: 'fallback@test.com' },
+      { ...point, user_id: 5, notes: '', username: '', email: '' },
+    ] })
+    const wrapper = mount(DashboardView, { global: { stubs: {
+      AppLayout: { template: '<div><slot /></div>' }, LoadingSpinner: true,
+      Icon: true, DateRangePicker: true, Select: true, ModelDistributionChart: true,
+      TokenUsageTrend: true,
+    } } })
+    await flushPromises()
+    const datasets = wrapper.findComponent({ name: 'Line' }).props('data').datasets
+    expect(datasets.map((row: { label: string }) => row.label)).toEqual([
+      'Team A', 'Team A', 'fallback-name', 'fallback@test.com', 'admin.redeem.userPrefix',
+    ])
+    expect(datasets).toHaveLength(5)
+  })
+
   it('uses last 24 hours as default dashboard range', async () => {
     mount(DashboardView, {
       global: {
