@@ -107,7 +107,13 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	promptCacheKey string,
 	defaultMappedModel string,
 	compatPromptCacheTenantIsolated bool,
-) (*OpenAIForwardResult, error) {
+) (returned *OpenAIForwardResult, returnedErr error) {
+	adjustment := s.BeginUsageAdjustment(c, gjson.GetBytes(body, "model").String())
+	defer func() {
+		if returned != nil {
+			returned.usageAdjustment = adjustment
+		}
+	}()
 	rememberOpenCodeInboundBody(c, body)
 	beginUpstreamResponseModelObservation(c)
 	ClearActualOpenAIUpstreamEndpoint(c)
@@ -812,7 +818,7 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	}
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if responseBytes, err := json.Marshal(chatResp); err == nil {
-		responseBytes = AdjustOpenAIUsageJSON(s.cfg, originalModel, "/v1/chat/completions", getAPIKeyIDFromContext(c), 0, responseBytes)
+		responseBytes = s.adjustUsageJSON(c, originalModel, "/v1/chat/completions", responseBytes)
 		c.Data(http.StatusOK, "application/json; charset=utf-8", responseBytes)
 	} else {
 		c.JSON(http.StatusOK, chatResp)
@@ -1084,7 +1090,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			for _, chunk := range chunks {
 				refusalDetector.ObserveChatChunk(chunk)
 				sse, err := apicompat.ChatChunkToSSE(chunk)
-				sse = AdjustOpenAIUsageSSE(s.cfg, originalModel, "/v1/chat/completions", getAPIKeyIDFromContext(c), 0, sse)
+				sse = s.adjustUsageSSE(c, originalModel, "/v1/chat/completions", sse)
 				if err != nil {
 					logger.L().Warn("openai chat_completions stream: failed to marshal chunk",
 						zap.Error(err),
@@ -1142,7 +1148,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			for _, chunk := range finalChunks {
 				refusalDetector.ObserveChatChunk(chunk)
 				sse, err := apicompat.ChatChunkToSSE(chunk)
-				sse = AdjustOpenAIUsageSSE(s.cfg, originalModel, "/v1/chat/completions", getAPIKeyIDFromContext(c), 0, sse)
+				sse = s.adjustUsageSSE(c, originalModel, "/v1/chat/completions", sse)
 				if err != nil {
 					continue
 				}

@@ -20,7 +20,13 @@ import (
 )
 
 // Forward forwards request to OpenAI API
-func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (*OpenAIForwardResult, error) {
+func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (returned *OpenAIForwardResult, returnedErr error) {
+	adjustment := s.BeginUsageAdjustment(c, gjson.GetBytes(body, "model").String())
+	defer func() {
+		if returned != nil {
+			returned.usageAdjustment = adjustment
+		}
+	}()
 	if openaivideo.File(ctx) != nil {
 		return s.forwardOpenAICodexVideoRead(ctx, c, account, body)
 	}

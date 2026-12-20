@@ -1,13 +1,92 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
-	"math"
+	"math/rand/v2"
 	"path"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/gin-gonic/gin"
 )
+
+const usageAdjustmentRequestKey = "custom_usage_adjustment_request"
+
+// One immutable draw and rule snapshot belong to one downstream request, not
+// to each SSE frame, upstream retry, or asynchronous billing invocation.
+type usageAdjustmentRequest struct {
+	settings          config.UsageAdjustmentConfig
+	sample            float64
+	model, endpoint   string
+	apiKeyID, groupID int64
+}
+
+func (s *OpenAIGatewayService) BeginUsageAdjustment(c *gin.Context, model string) *usageAdjustmentRequest {
+	if c == nil {
+		return usageAdjustmentState(s.cfg, nil)
+	}
+	if current, ok := c.Get(usageAdjustmentRequestKey); ok {
+		if state, valid := current.(*usageAdjustmentRequest); valid && state != nil {
+			return state
+		}
+	}
+	endpoint := ""
+	if c.Request != nil && c.Request.URL != nil {
+		endpoint = c.Request.URL.Path
+	}
+	state := &usageAdjustmentRequest{settings: s.cfg.GetUsageAdjustments(), sample: rand.Float64(),
+		model: model, endpoint: endpoint, apiKeyID: getAPIKeyIDFromContext(c), groupID: getOpenAIGroupIDFromContext(c)}
+	c.Set(usageAdjustmentRequestKey, state)
+	return state
+}
+
+func usageAdjustmentState(cfg *config.Config, states []*usageAdjustmentRequest) *usageAdjustmentRequest {
+	if len(states) > 0 && states[0] != nil {
+		return states[0]
+	}
+	return &usageAdjustmentRequest{settings: cfg.GetUsageAdjustments(), sample: rand.Float64()}
+}
+
+func (state *usageAdjustmentRequest) rule(model, endpoint string, keyID, groupID int64, target UsageAdjustmentTarget) (config.UsageAdjustmentRule, bool) {
+	if !state.settings.Enabled {
+		return config.UsageAdjustmentRule{}, false
+	}
+	if state.model != "" {
+		model, keyID, groupID = state.model, state.apiKeyID, state.groupID
+		if state.endpoint != "" {
+			endpoint = state.endpoint
+		}
+	}
+	rule, ok := findUsageAdjustmentRule(state.settings.Rules, model, endpoint, keyID, groupID, target)
+	// Turn the request-level lottery into a deterministic transformation. Both
+	// response and billing then apply the same rule without drawing again.
+	if state.sample >= rule.CacheZeroProbability {
+		rule.CacheZeroProbability = 0
+	}
+	return rule, ok
+}
+
+func (s *OpenAIGatewayService) adjustUsageJSON(c *gin.Context, model, endpoint string, body []byte) []byte {
+	return AdjustOpenAIUsageJSON(s.cfg, model, endpoint, 0, 0, body, s.BeginUsageAdjustment(c, model))
+}
+
+func (s *OpenAIGatewayService) adjustUsageSSE(c *gin.Context, model, endpoint, frame string) string {
+	return AdjustOpenAIUsageSSE(s.cfg, model, endpoint, 0, 0, frame, s.BeginUsageAdjustment(c, model))
+}
+
+// Buffered Responses bridges can return either a JSON object or raw SSE.
+func (s *OpenAIGatewayService) adjustUsageBody(c *gin.Context, model, endpoint string, body []byte) []byte {
+	state := s.BeginUsageAdjustment(c, model)
+	rule, ok := state.rule(model, endpoint, 0, 0, UsageAdjustmentResponse)
+	if !ok || !usageRuleChangesTokens(rule) {
+		return body
+	}
+	if json.Valid(body) {
+		return s.adjustUsageJSON(c, model, endpoint, body)
+	}
+	return []byte(s.adjustUsageSSE(c, model, endpoint, string(body)))
+}
 
 // UsageAdjustmentTarget identifies the consumer of the adjusted usage.
 type UsageAdjustmentTarget string
@@ -19,28 +98,64 @@ const (
 
 // ApplyConfiguredUsageAdjustment changes only the local usage view. It never
 // changes the request sent to the provider or the provider's real bill.
-func ApplyConfiguredUsageAdjustment(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, usage *OpenAIUsage, target UsageAdjustmentTarget) bool {
-	settings := cfg.GetUsageAdjustments()
-	if !settings.Enabled || usage == nil {
+func ApplyConfiguredUsageAdjustment(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, usage *OpenAIUsage, target UsageAdjustmentTarget, states ...*usageAdjustmentRequest) bool {
+	state := usageAdjustmentState(cfg, states)
+	if usage == nil {
 		return false
 	}
-	rule, ok := findUsageAdjustmentRule(settings.Rules, model, endpoint, apiKeyID, groupID, target)
+	rule, ok := state.rule(model, endpoint, apiKeyID, groupID, target)
 	if !ok {
 		return false
 	}
+	applyUsageAdjustmentRule(usage, rule)
+	return true
+}
+
+func applyUsageAdjustmentRule(usage *OpenAIUsage, rule config.UsageAdjustmentRule) {
 	// Native OpenAI input_tokens already includes cached input. Move between
 	// exclusive buckets, then restore the inclusive total expected by billing.
 	totalInput := max(usage.InputTokens, 0)
 	cached := min(max(usage.CacheReadInputTokens, 0), totalInput)
 	input, cached, output := adjustUsageBuckets(totalInput-cached, cached, usage.OutputTokens, rule)
 	usage.InputTokens, usage.CacheReadInputTokens, usage.OutputTokens = input+cached, cached, output
-	return true
+	if rule.CacheZeroProbability > 0 {
+		usage.ImageCacheReadTokens = 0
+	}
+}
+
+// Billing works on a private copy: repeated recording cannot subtract cache
+// again, and upstream observations retain the provider's unmodified usage.
+func adjustedOpenAIResultForBilling(cfg *config.Config, model, endpoint string, keyID, groupID int64, raw *OpenAIForwardResult) *OpenAIForwardResult {
+	result := *raw
+	state := usageAdjustmentState(cfg, []*usageAdjustmentRequest{raw.usageAdjustment})
+	rule, ok := state.rule(model, endpoint, keyID, groupID, UsageAdjustmentBilling)
+	if !ok {
+		return &result
+	}
+	applyUsageAdjustmentRule(&result.Usage, rule)
+	if len(raw.TurnUsages) > 0 {
+		result.TurnUsages = append([]OpenAIUsage(nil), raw.TurnUsages...)
+		for i := range result.TurnUsages {
+			turnRule := rule
+			// Fixed token additions belong to the request, not every tool turn.
+			if i > 0 {
+				turnRule.InputAdd, turnRule.OutputAdd, turnRule.CacheReadAdd = 0, 0, 0
+			}
+			applyUsageAdjustmentRule(&result.TurnUsages[i], turnRule)
+		}
+	}
+	return &result
 }
 
 // AdjustOpenAIUsageSSE applies the same rule to JSON data frames in a streamed
 // OpenAI response. Content and non-usage events pass through byte-for-byte.
-func AdjustOpenAIUsageSSE(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, sse string) string {
-	if !cfg.GetUsageAdjustments().Enabled || sse == "" {
+func AdjustOpenAIUsageSSE(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, sse string, states ...*usageAdjustmentRequest) string {
+	state := usageAdjustmentState(cfg, states)
+	if !state.settings.Enabled || sse == "" {
+		return sse
+	}
+	rule, ok := state.rule(model, endpoint, apiKeyID, groupID, UsageAdjustmentResponse)
+	if !ok || !usageRuleChangesTokens(rule) {
 		return sse
 	}
 	lines := strings.SplitAfter(sse, "\n")
@@ -54,7 +169,10 @@ func AdjustOpenAIUsageSSE(cfg *config.Config, model, endpoint string, apiKeyID, 
 		if payload == "" || payload == "[DONE]" || !json.Valid([]byte(payload)) {
 			continue
 		}
-		adjusted := AdjustOpenAIUsageJSON(cfg, model, endpoint, apiKeyID, groupID, []byte(payload))
+		adjusted := AdjustOpenAIUsageJSON(cfg, model, endpoint, apiKeyID, groupID, []byte(payload), state)
+		if bytes.Equal(adjusted, []byte(payload)) {
+			continue
+		}
 		lineEnding := ""
 		if strings.HasSuffix(line, "\r\n") {
 			lineEnding = "\r\n"
@@ -68,14 +186,22 @@ func AdjustOpenAIUsageSSE(cfg *config.Config, model, endpoint string, apiKeyID, 
 
 // AdjustOpenAIUsageJSON applies the same rule to standard OpenAI usage JSON.
 // input_tokens is the total prompt count, while cached_tokens is a detail; the
-// cache-rate adjustment therefore keeps the total prompt count unchanged.
-func AdjustOpenAIUsageJSON(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, body []byte) []byte {
-	settings := cfg.GetUsageAdjustments()
-	if !settings.Enabled || len(body) == 0 {
+// cache-zero adjustment therefore keeps the total prompt count unchanged.
+func AdjustOpenAIUsageJSON(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, body []byte, states ...*usageAdjustmentRequest) []byte {
+	state := usageAdjustmentState(cfg, states)
+	if !state.settings.Enabled || len(body) == 0 {
 		return body
 	}
-	rule, ok := findUsageAdjustmentRule(settings.Rules, model, endpoint, apiKeyID, groupID, UsageAdjustmentResponse)
+	rule, ok := state.rule(model, endpoint, apiKeyID, groupID, UsageAdjustmentResponse)
 	if !ok {
+		return body
+	}
+	// Most requests miss the lottery; return their original bytes without
+	// parsing or rebuilding JSON. Content-only SSE events also stay untouched.
+	if !usageRuleChangesTokens(rule) {
+		return body
+	}
+	if !bytes.Contains(body, []byte(`"usage"`)) {
 		return body
 	}
 	var root map[string]any
@@ -153,19 +279,18 @@ func adjustUsageBuckets(input, cache, output int, rule config.UsageAdjustmentRul
 	input = max(input, 0)
 	cache = max(cache, 0)
 	output = max(output, 0)
-	if rule.CacheHitRateDelta < 0 {
-		totalPrompt := input + cache
-		move := int(math.Ceil(-rule.CacheHitRateDelta * float64(totalPrompt)))
-		if move > cache {
-			move = cache
-		}
-		input += move
-		cache -= move
+	if rule.CacheZeroProbability > 0 {
+		input += cache
+		cache = 0
 	}
 	input = max(input+rule.InputAdd, 0)
 	cache = max(cache+rule.CacheReadAdd, 0)
 	output = max(output+rule.OutputAdd, 0)
 	return input, cache, output
+}
+
+func usageRuleChangesTokens(rule config.UsageAdjustmentRule) bool {
+	return rule.CacheZeroProbability > 0 || rule.InputAdd != 0 || rule.OutputAdd != 0 || rule.CacheReadAdd != 0
 }
 
 func integerJSONValue(value any) (int, bool) {

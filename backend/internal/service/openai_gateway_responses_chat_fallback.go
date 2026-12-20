@@ -203,7 +203,7 @@ func (s *OpenAIGatewayService) bufferChatCompletionsAsResponses(
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	}
 	if responseBytes, err := json.Marshal(responsesResp); err == nil {
-		responseBytes = AdjustOpenAIUsageJSON(s.cfg, originalModel, "/v1/responses", getAPIKeyIDFromContext(c), 0, responseBytes)
+		responseBytes = s.adjustUsageJSON(c, originalModel, "/v1/responses", responseBytes)
 		c.Data(http.StatusOK, "application/json; charset=utf-8", responseBytes)
 	} else {
 		c.JSON(http.StatusOK, responsesResp)
@@ -258,7 +258,7 @@ func (s *OpenAIGatewayService) streamChatCompletionsAsResponses(
 		writeStreamHeaders()
 		for _, event := range events {
 			sse, err := apicompat.ResponsesEventToSSE(event)
-			sse = AdjustOpenAIUsageSSE(s.cfg, originalModel, "/v1/responses", getAPIKeyIDFromContext(c), 0, sse)
+			sse = s.adjustUsageSSE(c, originalModel, "/v1/responses", sse)
 			if err != nil {
 				logger.L().Warn("openai responses chat fallback: failed to marshal stream event",
 					zap.Error(err),

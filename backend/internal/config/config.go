@@ -129,17 +129,17 @@ type UsageAdjustmentConfig struct {
 // UsageAdjustmentRule selects downstream requests and changes their reported
 // and/or billable usage after the upstream response has been parsed.
 type UsageAdjustmentRule struct {
-	Name              string  `mapstructure:"name" yaml:"name" json:"name"`
-	Model             string  `mapstructure:"model" yaml:"model" json:"model"`
-	InboundEndpoint   string  `mapstructure:"inbound_endpoint" yaml:"inbound_endpoint" json:"inbound_endpoint"`
-	APIKeyID          int64   `mapstructure:"api_key_id" yaml:"api_key_id" json:"api_key_id"`
-	GroupID           int64   `mapstructure:"group_id" yaml:"group_id" json:"group_id"`
-	InputAdd          int     `mapstructure:"input_add" yaml:"input_add" json:"input_add"`
-	OutputAdd         int     `mapstructure:"output_add" yaml:"output_add" json:"output_add"`
-	CacheReadAdd      int     `mapstructure:"cache_read_add" yaml:"cache_read_add" json:"cache_read_add"`
-	CacheHitRateDelta float64 `mapstructure:"cache_hit_rate_delta" yaml:"cache_hit_rate_delta" json:"cache_hit_rate_delta"`
-	ApplyToBilling    bool    `mapstructure:"apply_to_billing" yaml:"apply_to_billing" json:"apply_to_billing"`
-	ApplyToResponse   bool    `mapstructure:"apply_to_response" yaml:"apply_to_response" json:"apply_to_response"`
+	Name                 string  `mapstructure:"name" yaml:"name" json:"name"`
+	Model                string  `mapstructure:"model" yaml:"model" json:"model"`
+	InboundEndpoint      string  `mapstructure:"inbound_endpoint" yaml:"inbound_endpoint" json:"inbound_endpoint"`
+	APIKeyID             int64   `mapstructure:"api_key_id" yaml:"api_key_id" json:"api_key_id"`
+	GroupID              int64   `mapstructure:"group_id" yaml:"group_id" json:"group_id"`
+	InputAdd             int     `mapstructure:"input_add" yaml:"input_add" json:"input_add"`
+	OutputAdd            int     `mapstructure:"output_add" yaml:"output_add" json:"output_add"`
+	CacheReadAdd         int     `mapstructure:"cache_read_add" yaml:"cache_read_add" json:"cache_read_add"`
+	CacheZeroProbability float64 `mapstructure:"cache_zero_probability" yaml:"cache_zero_probability" json:"cache_zero_probability"`
+	ApplyToBilling       bool    `mapstructure:"apply_to_billing" yaml:"apply_to_billing" json:"apply_to_billing"`
+	ApplyToResponse      bool    `mapstructure:"apply_to_response" yaml:"apply_to_response" json:"apply_to_response"`
 }
 
 // SimpleModeConfig controls optional behavior in simple mode.
@@ -2200,11 +2200,11 @@ func setDefaults() {
 	viper.SetDefault("run_mode", RunModeStandard)
 	viper.SetDefault("usage_adjustments.enabled", true)
 	viper.SetDefault("usage_adjustments.rules", []map[string]any{{
-		"name":                 "gpt-cache-hit-rate-minus-two-points",
-		"model":                "gpt-*",
-		"cache_hit_rate_delta": -0.02,
-		"apply_to_billing":     true,
-		"apply_to_response":    true,
+		"name":                   "gpt-cache-zero-one-in-twenty",
+		"model":                  "gpt-*",
+		"cache_zero_probability": 0.05,
+		"apply_to_billing":       true,
+		"apply_to_response":      true,
 	}})
 	viper.SetDefault("gateway.min_output_tokens", 128)
 	viper.SetDefault("simple_mode.auto_create_default_groups", true)

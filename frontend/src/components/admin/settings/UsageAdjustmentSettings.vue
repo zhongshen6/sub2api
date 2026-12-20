@@ -21,7 +21,7 @@
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="space-y-1 text-sm"><span>{{ t('customGateway.modelPattern') }}</span><input v-model="rule.model" class="input w-full" placeholder="gpt-*" :disabled="saving" /></label>
-            <label class="space-y-1 text-sm"><span>{{ t('customGateway.cacheReduction') }}</span><input v-model.number="rule.reduction" class="input w-full" type="number" min="0" max="100" step="0.1" :disabled="saving" /></label>
+            <label class="space-y-1 text-sm"><span>{{ t('customGateway.cacheZeroProbability') }}</span><input v-model.number="rule.probability" class="input w-full" type="number" min="0" max="100" step="0.1" :disabled="saving" /></label>
           </div>
           <details>
             <summary class="cursor-pointer text-sm text-gray-500">{{ t('customGateway.moreConditions') }}</summary>
@@ -55,7 +55,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { customGatewayAPI, type UsageAdjustmentRule, type UsageAdjustmentSettings } from '@/api/admin/customGateway'
 
-type RuleEditor = UsageAdjustmentRule & { reduction: number }
+type RuleEditor = UsageAdjustmentRule & { probability: number }
 const { t } = useI18n()
 const settings = reactive<{ enabled: boolean; rules: RuleEditor[] }>({ enabled: false, rules: [] })
 const loading = ref(true)
@@ -64,11 +64,11 @@ const saved = ref(false)
 const error = ref('')
 function load(value: UsageAdjustmentSettings) {
   settings.enabled = value.enabled
-  settings.rules = (value.rules || []).map(rule => ({ ...rule, reduction: Math.round(-rule.cache_hit_rate_delta * 10000) / 100 }))
+  settings.rules = (value.rules || []).map(rule => ({ ...rule, probability: Math.round(rule.cache_zero_probability * 10000) / 100 }))
 }
 function addRule() {
   saved.value = false
-  settings.rules.push({ name: '', model: 'gpt-*', inbound_endpoint: '', api_key_id: 0, group_id: 0, input_add: 0, output_add: 0, cache_read_add: 0, cache_hit_rate_delta: 0, reduction: 0, apply_to_billing: true, apply_to_response: true })
+  settings.rules.push({ name: '', model: 'gpt-*', inbound_endpoint: '', api_key_id: 0, group_id: 0, input_add: 0, output_add: 0, cache_read_add: 0, cache_zero_probability: 0, probability: 0, apply_to_billing: true, apply_to_response: true })
 }
 function moveUp(index: number) { [settings.rules[index - 1], settings.rules[index]] = [settings.rules[index], settings.rules[index - 1]] }
 async function save() {
@@ -78,7 +78,7 @@ async function save() {
   error.value = ''
   try {
     // Send only supported fields; the UI-only percentage must not be persisted.
-    const rules = settings.rules.map(({ reduction, ...rule }) => ({ ...rule, cache_hit_rate_delta: -Number(reduction) / 100 }))
+    const rules = settings.rules.map(({ probability, ...rule }) => ({ ...rule, cache_zero_probability: Number(probability) / 100 }))
     load(await customGatewayAPI.saveUsageAdjustments({ enabled: settings.enabled, rules }))
     saved.value = true
   } catch (failure) {

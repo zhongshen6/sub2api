@@ -13,11 +13,11 @@ func testUsageAdjustmentConfig() *config.Config {
 	return &config.Config{UsageAdjustments: config.UsageAdjustmentConfig{
 		Enabled: true,
 		Rules: []config.UsageAdjustmentRule{{
-			Name:              "gpt cache penalty",
-			Model:             "gpt-*",
-			CacheHitRateDelta: -0.02,
-			ApplyToBilling:    true,
-			ApplyToResponse:   true,
+			Name:                 "gpt cache penalty",
+			Model:                "gpt-*",
+			CacheZeroProbability: 1,
+			ApplyToBilling:       true,
+			ApplyToResponse:      true,
 		}},
 	}}
 }
@@ -27,8 +27,8 @@ func TestApplyConfiguredUsageAdjustmentMovesCacheToInput(t *testing.T) {
 	matched := ApplyConfiguredUsageAdjustment(testUsageAdjustmentConfig(), "gpt-6.3-astra", "/v1/responses", 1, 2, &usage, UsageAdjustmentBilling)
 	require.True(t, matched)
 	require.Equal(t, 1000, usage.InputTokens)
-	require.Equal(t, 920, usage.InputTokens-usage.CacheReadInputTokens)
-	require.Equal(t, 80, usage.CacheReadInputTokens)
+	require.Equal(t, 1000, usage.InputTokens-usage.CacheReadInputTokens)
+	require.Zero(t, usage.CacheReadInputTokens)
 	require.Equal(t, 5, usage.OutputTokens)
 	require.Equal(t, 1000, usage.InputTokens)
 }
@@ -58,7 +58,7 @@ func TestAdjustOpenAIUsageJSONKeepsPromptTotal(t *testing.T) {
 	require.Equal(t, float64(1000), usage["input_tokens"])
 	details, ok := usage["input_tokens_details"].(map[string]any)
 	require.True(t, ok)
-	require.Equal(t, float64(80), details["cached_tokens"])
+	require.Equal(t, float64(0), details["cached_tokens"])
 }
 
 func TestCompareVersionsUnderstandsCustomBuilds(t *testing.T) {
@@ -100,5 +100,5 @@ func TestAdjustOpenAIUsageSSENestedResponse(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(strings.TrimSpace(strings.TrimPrefix(adjusted, "data: "))), &event))
 	require.Equal(t, 1000, event.Response.Usage.Input)
-	require.Equal(t, 80, event.Response.Usage.Details.Cache)
+	require.Zero(t, event.Response.Usage.Details.Cache)
 }

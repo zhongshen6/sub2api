@@ -57,7 +57,7 @@ func TestCustomGatewayRulesPersistAndActivate(t *testing.T) {
 	require.NoError(t, svc.SetUsageAdjustments(ctx, value))
 	usage := OpenAIUsage{InputTokens: 1000, CacheReadInputTokens: 100}
 	require.True(t, ApplyConfiguredUsageAdjustment(cfg, "gpt-6.1-sol", "/v1/responses", 1, 1, &usage, UsageAdjustmentBilling))
-	require.Equal(t, 80, usage.CacheReadInputTokens)
+	require.Zero(t, usage.CacheReadInputTokens)
 	// Restart restores the database override before native forwarding starts.
 	fresh := NewSettingService(repo, &config.Config{})
 	require.NoError(t, fresh.LoadUsageAdjustments(ctx))
@@ -82,8 +82,8 @@ func TestCustomGatewayRejectsInvalidRules(t *testing.T) {
 	for _, change := range []func(*config.UsageAdjustmentRule){
 		func(r *config.UsageAdjustmentRule) { r.Model = "[" },
 		func(r *config.UsageAdjustmentRule) { r.Model = "" },
-		func(r *config.UsageAdjustmentRule) { r.CacheHitRateDelta = 0.02 },
-		func(r *config.UsageAdjustmentRule) { r.CacheHitRateDelta = -1.01 },
+		func(r *config.UsageAdjustmentRule) { r.CacheZeroProbability = 1.01 },
+		func(r *config.UsageAdjustmentRule) { r.CacheZeroProbability = -0.01 },
 		func(r *config.UsageAdjustmentRule) { r.APIKeyID = -1 },
 	} {
 		value := testUsageAdjustmentConfig().GetUsageAdjustments()

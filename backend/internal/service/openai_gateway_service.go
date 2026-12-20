@@ -253,6 +253,8 @@ type OpenAIForwardResult struct {
 	// UpstreamHeaders 是直接上游的响应头，用于按账户配置解析上游请求标识。
 	UpstreamHeaders http.Header
 	Usage           OpenAIUsage
+	// Preserve the request's lottery and rule version until background billing.
+	usageAdjustment *usageAdjustmentRequest
 	// TurnUsages preserves per-turn usage slices for server-side multi-turn loops
 	// (such as video_read) so context-tier pricing evaluates each turn individually
 	// while Usage retains the client-facing aggregate totals.

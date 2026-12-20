@@ -56,8 +56,8 @@ func validateUsageAdjustments(value config.UsageAdjustmentConfig) error {
 				return fmt.Errorf("rule %d: invalid matching pattern", i+1)
 			}
 		}
-		if math.IsNaN(rule.CacheHitRateDelta) || math.IsInf(rule.CacheHitRateDelta, 0) || rule.CacheHitRateDelta > 0 || rule.CacheHitRateDelta < -1 {
-			return fmt.Errorf("rule %d: cache hit rate reduction must be between 0 and 100 percent", i+1)
+		if math.IsNaN(rule.CacheZeroProbability) || math.IsInf(rule.CacheZeroProbability, 0) || rule.CacheZeroProbability < 0 || rule.CacheZeroProbability > 1 {
+			return fmt.Errorf("rule %d: cache zero probability must be between 0 and 100 percent", i+1)
 		}
 		if rule.APIKeyID < 0 || rule.GroupID < 0 {
 			return fmt.Errorf("rule %d: key and group IDs cannot be negative", i+1)

@@ -202,6 +202,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		requestedReasoningEffort *string
 	}
 	ingressSessionOriginalModel := ""
+	adjustmentTurn := 0
 	activeTurnMetadata := ""
 	activeWindowID := ""
 	if c != nil {
@@ -506,6 +507,13 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		}
 		normalized = policyApplied
 		ingressSessionOriginalModel = originalModel
+		// Each response.create is a new request; retries of the same turn reuse
+		// its draw, while the next turn receives a new immutable rule snapshot.
+		if adjustmentTurn != turn {
+			c.Set(usageAdjustmentRequestKey, nil)
+			s.BeginUsageAdjustment(c, originalModel)
+			adjustmentTurn = turn
+		}
 
 		return openAIWSClientPayload{
 			payloadRaw:               normalized,
@@ -842,6 +850,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 			if result != nil {
 				// The HTTP payload can contain a policy rewrite or replayed configuration from an earlier turn.
 				result.RequestedReasoningEffort = currentBridgePayload.requestedReasoningEffort
+				result.usageAdjustment = s.BeginUsageAdjustment(c, currentBridgePayload.originalModel)
 			}
 			if hooks != nil && hooks.AfterTurn != nil {
 				hooks.AfterTurn(turn, result, bridgeErr)
@@ -1376,6 +1385,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				// 仍要按未改写的原始 payload 判定账号状态，这正是
 				// sanitizeOpenAICapacityShedErrorCodeForClient 注释里写明的前提。
 				clientMessage := upstreamMessage
+				clientMessage = s.adjustUsageJSON(c, originalModel, "/v1/responses", clientMessage)
 				if eventType == "error" || eventType == "response.failed" {
 					if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(clientMessage); changed {
 						clientMessage = rewritten
@@ -1440,6 +1450,7 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 				}
 				imageCount := imageCounter.Count()
 				result := &OpenAIForwardResult{
+					usageAdjustment:               s.BeginUsageAdjustment(c, originalModel),
 					RequestID:                     responseID,
 					Usage:                         usage,
 					Model:                         originalModel,

@@ -9,7 +9,7 @@ export interface UsageAdjustmentRule {
   input_add: number
   output_add: number
   cache_read_add: number
-  cache_hit_rate_delta: number
+  cache_zero_probability: number
   apply_to_billing: boolean
   apply_to_response: boolean
 }

@@ -70,7 +70,7 @@ jobs:
         working-directory: backend
         run: |
           go test ./internal/candyeval
-          go test -tags unit ./internal/service -run 'Test(ApplyConfiguredUsageAdjustment|AdjustOpenAIUsageJSON|CompareVersions|UpdateService|CustomGateway|Native)' -count=1
+          go test -tags unit ./internal/service -run 'Test(UsageAdjustment|ApplyConfiguredUsageAdjustment|AdjustOpenAIUsage|CompareVersions|UpdateService|CustomGateway|Native)' -count=1
 
       - name: Push the tested custom release commit and tag together
         if: steps.release.outputs.changed == 'true'

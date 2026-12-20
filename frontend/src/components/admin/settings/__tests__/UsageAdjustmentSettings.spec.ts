@@ -9,21 +9,21 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 describe('UsageAdjustmentSettings', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getUsageAdjustments.mockResolvedValue({ enabled: true, rules: [{ name: 'cache', model: 'gpt-*', inbound_endpoint: '', api_key_id: 0, group_id: 0, input_add: 0, output_add: 0, cache_read_add: 0, cache_hit_rate_delta: -0.02, apply_to_billing: true, apply_to_response: true }] })
+    getUsageAdjustments.mockResolvedValue({ enabled: true, rules: [{ name: 'cache', model: 'gpt-*', inbound_endpoint: '', api_key_id: 0, group_id: 0, input_add: 0, output_add: 0, cache_read_add: 0, cache_zero_probability: 0.05, apply_to_billing: true, apply_to_response: true }] })
     saveUsageAdjustments.mockImplementation(async value => value)
   })
 
-  it('converts displayed percentage points into the native stored rule', async () => {
+  it('converts the displayed probability into the native stored rule', async () => {
     const wrapper = mount(UsageAdjustmentSettings)
     await flushPromises()
-    // The first numeric input is the editable reduction, displayed as 2 points.
-    const reduction = wrapper.findAll('input[type="number"]')[0]
-    expect((reduction.element as HTMLInputElement).value).toBe('2')
-    await reduction.setValue(3)
+    // The existing numeric control now configures a per-request probability.
+    const probability = wrapper.findAll('input[type="number"]')[0]
+    expect((probability.element as HTMLInputElement).value).toBe('5')
+    await probability.setValue(10)
     await wrapper.get('button.btn-primary').trigger('click')
     await flushPromises()
-    expect(saveUsageAdjustments.mock.calls[0][0].rules[0].cache_hit_rate_delta).toBe(-0.03)
-    expect(saveUsageAdjustments.mock.calls[0][0].rules[0]).not.toHaveProperty('reduction')
+    expect(saveUsageAdjustments.mock.calls[0][0].rules[0].cache_zero_probability).toBe(0.1)
+    expect(saveUsageAdjustments.mock.calls[0][0].rules[0]).not.toHaveProperty('probability')
     expect(wrapper.find('[role="status"]').exists()).toBe(true)
   })
 

@@ -479,6 +479,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		if stripped, ok := stripOpenAISafetyReviewDetailsForClient(message); ok {
 			message = stripped
 		}
+		message = s.adjustUsageJSON(c, originalModel, "/v1/responses", message)
 		frame := make([]byte, 0, len(message)+8)
 		frame = append(frame, "data: "...)
 		frame = append(frame, message...)
@@ -822,6 +823,7 @@ readLoop:
 			responseID = strings.TrimSpace(gjson.GetBytes(finalResponse, "id").String())
 		}
 
+		finalResponse = s.adjustUsageJSON(c, originalModel, "/v1/responses", finalResponse)
 		c.Data(http.StatusOK, "application/json", stripOpenAISafetyReviewDetailsFromFailedResponseForClient(finalResponse))
 	} else {
 		flushStreamWriter(true)

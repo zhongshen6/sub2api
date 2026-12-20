@@ -258,8 +258,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if input == nil {
 		return errors.New("openai usage input is nil")
 	}
-	result := input.Result
-	if result == nil {
+	if input.Result == nil {
 		return errors.New("openai usage result is nil")
 	}
 	groupID := int64(0)
@@ -272,7 +271,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 	// Keep local billing and the client-facing usage transformation on the same
 	// rule engine; the provider-side usage remains untouched.
-	ApplyConfiguredUsageAdjustment(s.cfg, result.Model, input.InboundEndpoint, apiKeyID, groupID, &result.Usage, UsageAdjustmentBilling)
+	model := input.OriginalModel
+	if model == "" {
+		model = input.Result.Model
+	}
+	result := adjustedOpenAIResultForBilling(s.cfg, model, input.InboundEndpoint, apiKeyID, groupID, input.Result)
 	apiKey := input.APIKey
 	user := input.User
 	account := input.Account

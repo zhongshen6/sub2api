@@ -41,8 +41,11 @@ saved independently of the general settings form and activate without a restart.
 Rules are stored in the database and restored at startup. Existing request records
 are not recalculated when a rule changes. Only the first matching rule applies.
 
-The initial rule matches `gpt-*`, moves two percentage points from cached input
-into uncached input, clamps cached input at zero, and preserves total input.
+The initial rule matches `gpt-*` and independently selects each request with a
+5% probability. Selected requests move all cached input into ordinary input;
+other requests keep their cache counts. Total input remains unchanged. The
+request's rule snapshot and random draw are reused by every response frame,
+retry and billing task, including each separate WebSocket turn.
 Per-rule settings control requested-model/endpoint patterns, key/group selectors,
 token deltas and whether billing, downstream responses, or both are affected.
 Upstream requests and the provider's own usage and bill are unchanged.

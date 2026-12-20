@@ -72,7 +72,13 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletionsWithStartTime(
 	body []byte,
 	defaultMappedModel string,
 	startTime time.Time,
-) (*OpenAIForwardResult, error) {
+) (returned *OpenAIForwardResult, returnedErr error) {
+	adjustment := s.BeginUsageAdjustment(c, gjson.GetBytes(body, "model").String())
+	defer func() {
+		if returned != nil {
+			returned.usageAdjustment = adjustment
+		}
+	}()
 
 	// 1. Parse minimal fields needed for routing/billing
 	originalModel := gjson.GetBytes(body, "model").String()
@@ -368,7 +374,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		if !clientOutputStarted {
 			writeStreamHeaders()
 			for _, pending := range pendingLines {
-				if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
+				if _, werr := c.Writer.WriteString(s.adjustUsageSSE(c, originalModel, "/v1/chat/completions", pending) + "\n"); werr != nil {
 					clientDisconnected = true
 					logger.L().Debug("openai chat_completions raw: client disconnected, continuing to drain upstream for billing",
 						zap.Error(werr),
@@ -380,7 +386,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 			pendingLines = pendingLines[:0]
 			clientOutputStarted = true
 		}
-		if _, werr := c.Writer.WriteString(line + "\n"); werr != nil {
+		if _, werr := c.Writer.WriteString(s.adjustUsageSSE(c, originalModel, "/v1/chat/completions", line) + "\n"); werr != nil {
 			clientDisconnected = true
 			logger.L().Debug("openai chat_completions raw: client disconnected, continuing to drain upstream for billing",
 				zap.Error(werr),
@@ -526,7 +532,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		if len(pendingLines) > 0 {
 			writeStreamHeaders()
 			for _, pending := range pendingLines {
-				if _, werr := c.Writer.WriteString(pending + "\n"); werr != nil {
+				if _, werr := c.Writer.WriteString(s.adjustUsageSSE(c, originalModel, "/v1/chat/completions", pending) + "\n"); werr != nil {
 					clientDisconnected = true
 					logger.L().Debug("openai chat_completions raw: client disconnected during final flush",
 						zap.Error(werr),
@@ -630,6 +636,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 		c.Writer.Header().Set("Content-Type", "application/json")
 	}
 	c.Writer.WriteHeader(http.StatusOK)
+	respBody = s.adjustUsageJSON(c, originalModel, "/v1/chat/completions", respBody)
 	_, _ = c.Writer.Write(respBody)
 
 	return &OpenAIForwardResult{
