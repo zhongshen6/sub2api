@@ -1,4 +1,4 @@
-﻿name: Sync Upstream And Release
+name: Sync Upstream Release
 
 on:
   schedule:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: upstream-sync-${{ github.repository }}
+  group: upstream-release-sync-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -22,49 +22,60 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Merge upstream
-        id: merge
+      - name: Check upstream latest release
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream_tag="$(gh api repos/Wei-Shaw/sub2api/releases/latest --jq '.tag_name')"
+          upstream_version="${upstream_tag#v}"
+          current_version="$(tr -d '[:space:]' < backend/cmd/server/VERSION)"
+          python - "$current_version" "$upstream_version" <<'PY'
+          import re
+          import sys
+          def parts(value):
+              match = re.match(r'^(\d+)\.(\d+)\.(\d+)', value)
+              if not match:
+                  raise SystemExit(f'invalid version: {value}')
+              return tuple(map(int, match.groups()))
+          current, upstream = map(parts, sys.argv[1:])
+          if upstream <= current:
+              print(f'Upstream release {sys.argv[2]} is not newer than current {sys.argv[1]}.')
+              with open('release-output', 'w', encoding='utf-8') as output:
+                  output.write('changed=false\n')
+              raise SystemExit(0)
+          with open('release-output', 'w', encoding='utf-8') as output:
+              output.write(f'changed=true\nversion={sys.argv[2]}\ntag=v{sys.argv[2]}\n')
+          PY
+          cat release-output >> "$GITHUB_OUTPUT"
+
+      - name: Merge the upstream release tag
+        if: steps.release.outputs.changed == 'true'
         shell: bash
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add upstream https://github.com/Wei-Shaw/sub2api.git
-          git fetch upstream main --tags
-          before="$(git rev-parse HEAD)"
-          if ! git merge --no-edit upstream/main; then
+          git fetch upstream "refs/tags/${{ steps.release.outputs.tag }}:refs/tags/upstream-release"
+          if ! git merge --no-edit refs/tags/upstream-release; then
             git merge --abort || true
-            echo 'Upstream merge conflict. No release was created.' >&2
+            echo 'Upstream release merge conflict. No release was created.' >&2
             exit 1
           fi
-          after="$(git rev-parse HEAD)"
-          if [[ "$before" == "$after" ]]; then
-            echo 'Already synchronized.'
-            echo 'changed=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo 'changed=true' >> "$GITHUB_OUTPUT"
 
-      - name: Bump custom build version
-        if: steps.merge.outputs.changed == 'true'
+      - name: Set the upstream release version
+        if: steps.release.outputs.changed == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          python - <<'PY'
-          import re
+          python - "${{ steps.release.outputs.version }}" <<'PY'
+          import sys
           from pathlib import Path
-          path = Path('backend/cmd/server/VERSION')
-          old = path.read_text(encoding='utf-8').strip()
-          base = re.match(r'^(\d+\.\d+\.\d+)', old)
-          if not base:
-              raise SystemExit(f'invalid upstream VERSION: {old!r}')
-          suffix = re.search(r'-custom\.(\d+)$', old)
-          build = int(suffix.group(1)) + 1 if suffix else 1
-          path.write_text(f'{base.group(1)}-custom.{build}\n', encoding='utf-8')
+          Path('backend/cmd/server/VERSION').write_text(sys.argv[1] + '\n', encoding='utf-8')
           PY
-          version="$(tr -d '[:space:]' < backend/cmd/server/VERSION)"
           git add backend/cmd/server/VERSION
-          git commit -m "chore: publish custom build ${version}"
-          git tag -a "v${version}" -m "Sub2API custom ${version}"
+          git commit -m "chore: follow upstream release ${{ steps.release.outputs.version }}"
+          git tag -a "${{ steps.release.outputs.tag }}" -m "Sub2API upstream release ${{ steps.release.outputs.version }}"
           git push origin main
-          git push origin "v${version}"
+          git push origin "${{ steps.release.outputs.tag }}"
