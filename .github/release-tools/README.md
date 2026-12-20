@@ -1,5 +1,28 @@
 # Release matrix
 
+## Follow upstream releases
+
+`Sync Upstream Release` checks the official latest stable Release daily at
+03:17 UTC (11:17 Asia/Shanghai), or on manual dispatch. Ordinary upstream
+commits, draft releases and prereleases do not trigger synchronization. It
+merges only the released tag. For example, `0.2.30-custom.2` becomes
+`0.2.31-custom.2`; the custom revision remains unchanged.
+
+Only the expected VERSION conflict is resolved automatically. Source conflicts
+stop synchronization without pushing a commit or tag. Custom behavior tests
+must pass before an atomic branch/tag push. The sync explicitly dispatches the
+existing release workflow, which builds and verifies all archives before
+publication. A later sync retries a missing publication and skips a published
+release or an active publication of the same tag.
+
+Run the synchronization tests with:
+
+```bash
+python -m unittest discover -s .github/release-tools -p 'test_upstream_release.py'
+```
+
+## Build matrix
+
 The release workflow builds the frontend once, then runs each configured Go target on its own Linux runner. `CGO_ENABLED=0` permits cross-compilation. The target matrix is read from `.goreleaser.yaml`, including its exclusions; simple releases select Linux amd64 only.
 
 Each build uses GoReleaser OSS in snapshot mode with the selected release version and one target. Archive naming, bundled files, Go flags and release templates remain in the existing GoReleaser configurations. Every archive is accompanied by its source commit, target, version and SHA256. The publishing job verifies the complete matrix before building images or publishing. It uses GoReleaser's `extra_files` support to publish existing archives and checksums, with builds disabled. No Pro license is needed.

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: upstream-release-sync-${{ github.repository }}
@@ -15,67 +16,88 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Checkout custom branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
+          ref: main
           fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Check upstream latest release
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Verify and preserve synchronization tooling
+        run: |
+          python -m unittest discover -s .github/release-tools -p 'test_upstream_release.py'
+          cp -R .github/release-tools "$RUNNER_TEMP/sync-tools"
+
+      - name: Check upstream latest stable release
         id: release
         shell: bash
         run: |
           set -euo pipefail
+          # releases/latest excludes drafts and prereleases; never fetch main.
           upstream_tag="$(gh api repos/Wei-Shaw/sub2api/releases/latest --jq '.tag_name')"
-          upstream_version="${upstream_tag#v}"
-          current_version="$(tr -d '[:space:]' < backend/cmd/server/VERSION)"
-          python - "$current_version" "$upstream_version" <<'PY'
-          import re
-          import sys
-          def parts(value):
-              match = re.match(r'^(\d+)\.(\d+)\.(\d+)', value)
-              if not match:
-                  raise SystemExit(f'invalid version: {value}')
-              return tuple(map(int, match.groups()))
-          current, upstream = map(parts, sys.argv[1:])
-          if upstream <= current:
-              print(f'Upstream release {sys.argv[2]} is not newer than current {sys.argv[1]}.')
-              with open('release-output', 'w', encoding='utf-8') as output:
-                  output.write('changed=false\n')
-              raise SystemExit(0)
-          with open('release-output', 'w', encoding='utf-8') as output:
-              output.write(f'changed=true\nversion={sys.argv[2]}\ntag=v{sys.argv[2]}\n')
-          PY
-          cat release-output >> "$GITHUB_OUTPUT"
+          python "$RUNNER_TEMP/sync-tools/upstream_release.py" plan \
+            --upstream-tag "$upstream_tag" --github-output "$GITHUB_OUTPUT"
 
-      - name: Merge the upstream release tag
+      - name: Merge the upstream release tag and preserve custom suffix
         if: steps.release.outputs.changed == 'true'
-        shell: bash
+        env:
+          UPSTREAM_TAG: ${{ steps.release.outputs.upstream_tag }}
+          CUSTOM_VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git remote add upstream https://github.com/Wei-Shaw/sub2api.git
-          git fetch upstream "refs/tags/${{ steps.release.outputs.tag }}:refs/tags/upstream-release"
-          if ! git merge --no-edit refs/tags/upstream-release; then
-            git merge --abort || true
-            echo 'Upstream release merge conflict. No release was created.' >&2
-            exit 1
-          fi
+          git fetch --no-tags https://github.com/Wei-Shaw/sub2api.git \
+            "refs/tags/$UPSTREAM_TAG:refs/upstream-sync/release"
+          python "$RUNNER_TEMP/sync-tools/upstream_release.py" merge \
+            --upstream-ref refs/upstream-sync/release --version "$CUSTOM_VERSION"
 
-      - name: Set the upstream release version
+      - uses: actions/setup-go@v6
         if: steps.release.outputs.changed == 'true'
-        shell: bash
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Verify custom behavior before tagging
+        if: steps.release.outputs.changed == 'true'
+        working-directory: backend
+        run: go test -tags unit ./internal/service -run 'Test(ApplyConfiguredUsageAdjustment|AdjustOpenAIUsageJSON|CompareVersions|UpdateService)' -count=1
+
+      - name: Push the tested custom release commit and tag together
+        if: steps.release.outputs.changed == 'true'
+        env:
+          CUSTOM_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          python - "${{ steps.release.outputs.version }}" <<'PY'
-          import sys
-          from pathlib import Path
-          Path('backend/cmd/server/VERSION').write_text(sys.argv[1] + '\n', encoding='utf-8')
-          PY
-          git add backend/cmd/server/VERSION
-          git commit -m "chore: follow upstream release ${{ steps.release.outputs.version }}"
-          git tag -a "${{ steps.release.outputs.tag }}" -m "Sub2API upstream release ${{ steps.release.outputs.version }}"
-          git push origin main
-          git push origin "${{ steps.release.outputs.tag }}"
+          git tag -a "$CUSTOM_TAG" -m "Sub2API $CUSTOM_TAG"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$CUSTOM_TAG"
+
+      - name: Publish a missing custom release
+        if: steps.release.outputs.eligible == 'true'
+        env:
+          CUSTOM_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "refs/tags/$CUSTOM_TAG"
+          published="$(gh api --paginate "repos/$GH_REPO/releases" \
+            --jq '.[] | select(.draft == false) | .tag_name')"
+          if grep -Fxq "$CUSTOM_TAG" <<< "$published"; then
+            echo "$CUSTOM_TAG is already published. Nothing to do."
+            exit 0
+          fi
+          # Retrying a failed sync can resume publication without another merge.
+          active="$(gh run list --workflow release.yml --limit 100 \
+            --json status,displayTitle --jq '.[] | select(.status != "completed") | .displayTitle')"
+          if grep -Fxq "Release $CUSTOM_TAG" <<< "$active"; then
+            echo "$CUSTOM_TAG publication is already running."
+            exit 0
+          fi
+          # A GITHUB_TOKEN tag push cannot trigger another push workflow.
+          gh workflow run release.yml --ref main -f tag="$CUSTOM_TAG"
