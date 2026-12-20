@@ -311,7 +311,12 @@
             {{ t('admin.accounts.testModel') }}
           </span>
         </div>
-        <span class="flex items-center gap-1">
+        <InlineTestPrompt
+          v-if="!supportsPromptInput && !isGrokAccount && !(isOpenAIAccount && testMode === 'compact')"
+          :disabled="status === 'connecting'"
+          @change="defaultTestPrompt = $event"
+        />
+        <span v-else class="flex items-center gap-1">
           <Icon name="chat" size="sm" :stroke-width="2" />
           {{ testModeSummary }}
         </span>
@@ -370,6 +375,7 @@ import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import TextArea from '@/components/common/TextArea.vue'
+import InlineTestPrompt from '@/components/account/InlineTestPrompt.vue'
 import { Icon } from '@/components/icons'
 import { useClipboard } from '@/composables/useClipboard'
 import { buildApiUrl } from '@/api/client'
@@ -407,6 +413,7 @@ const errorMessage = ref('')
 const availableModels = ref<ClaudeModel[]>([])
 const selectedModelId = ref('')
 const testPrompt = ref('')
+const defaultTestPrompt = ref('')
 const loadingModels = ref(false)
 let abortController: AbortController | null = null
 const generatedImages = ref<PreviewMedia[]>([])
@@ -852,10 +859,11 @@ const startTest = async () => {
       audio_data_url?: string
     } = {
       model_id: showModelSelect.value ? selectedModelId.value : '',
-      prompt: supportsPromptInput.value ? testPrompt.value.trim() : ''
+      prompt: supportsPromptInput.value ? testPrompt.value.trim() : (defaultTestPrompt.value || '')
     }
     if (isOpenAIAccount.value) {
       requestBody.mode = testMode.value
+      if (testMode.value === 'compact') requestBody.prompt = ''
     }
     if (isGrokAccount.value) {
       // Always send explicit Grok mode. search/tts/stt/realtime are standalone

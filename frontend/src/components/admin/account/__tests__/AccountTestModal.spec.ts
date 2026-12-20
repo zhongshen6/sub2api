@@ -2,6 +2,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AccountTestModal from '../AccountTestModal.vue'
 
+vi.mock('@/api/admin/customGateway', () => ({
+  customGatewayAPI: { getTestPrompt: vi.fn().mockResolvedValue('hi'), saveTestPrompt: vi.fn() }
+}))
+
 const { getAvailableModels, copyToClipboard } = vi.hoisted(() => ({
   getAvailableModels: vi.fn(),
   copyToClipboard: vi.fn()

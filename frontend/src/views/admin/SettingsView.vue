@@ -163,6 +163,7 @@
 
         <!-- Tab: Gateway -->
         <div v-show="activeTab === 'gateway'" class="space-y-6">
+          <UsageAdjustmentSettings />
           <!-- Overload Cooldown (529) Settings -->
           <div class="card">
             <div
@@ -8944,6 +8945,7 @@
 import { ref, reactive, computed, onMounted, watch } from "vue";
 import { listPlatformIds } from "@/constants/platformCatalog";
 import { useI18n } from "vue-i18n";
+import UsageAdjustmentSettings from "@/components/admin/settings/UsageAdjustmentSettings.vue";
 import { adminAPI } from "@/api";
 import {
   appendAuthSourceDefaultsToUpdateRequest,

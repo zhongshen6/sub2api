@@ -124,6 +124,12 @@ CLAUDE.md
 scripts
 !backend/scripts/
 !backend/scripts/resolve-version.sh
+# Pinned source assets and interaction checks for the built-in Candy page.
+!backend/internal/candyeval/web/vendor/
+!backend/internal/candyeval/web/vendor/**
+!/scripts/
+/scripts/*
+!/scripts/test-candy-ui.cjs
 .code-review-state
 #openspec/
 code-reviews/

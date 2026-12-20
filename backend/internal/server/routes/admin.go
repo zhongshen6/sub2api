@@ -22,6 +22,7 @@ func RegisterAdminRoutes(
 ) {
 	// 插件 UI 使用短时能力 URL，仅提供经过安装校验的静态资源。
 	v1.GET("/plugin-ui/:token/*path", h.Admin.Plugin.ServeUIAsset)
+	v1.GET("/intelligence-ui", h.Admin.Account.IntelligenceUI)
 
 	admin := v1.Group("/admin")
 	admin.Use(gin.HandlerFunc(adminAuth))
@@ -47,6 +48,7 @@ func RegisterAdminRoutes(
 
 		// 账号管理
 		registerAccountRoutes(admin, h, stepUpAuth)
+		admin.POST("/intelligence/dispatch", h.Admin.Account.IntelligenceDispatch)
 
 		// 公告管理
 		registerAnnouncementRoutes(admin, h)
@@ -590,6 +592,10 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		adminSettings.DELETE("/admin-api-key", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.DeleteAdminAPIKey)
 		// 529过载冷却配置
 		adminSettings.GET("/overload-cooldown", h.Admin.Setting.GetOverloadCooldownSettings)
+		adminSettings.GET("/account-test-prompt", h.Admin.Setting.GetAccountTestPrompt)
+		adminSettings.PUT("/account-test-prompt", h.Admin.Setting.UpdateAccountTestPrompt)
+		adminSettings.GET("/usage-adjustments", h.Admin.Setting.GetUsageAdjustments)
+		adminSettings.PUT("/usage-adjustments", h.Admin.Setting.UpdateUsageAdjustments)
 		adminSettings.PUT("/overload-cooldown", h.Admin.Setting.UpdateOverloadCooldownSettings)
 		// 429默认回避配置
 		adminSettings.GET("/rate-limit-429-cooldown", h.Admin.Setting.GetRateLimit429CooldownSettings)

@@ -22,17 +22,18 @@ func testUsageAdjustmentConfig() *config.Config {
 }
 
 func TestApplyConfiguredUsageAdjustmentMovesCacheToInput(t *testing.T) {
-	usage := OpenAIUsage{InputTokens: 900, CacheReadInputTokens: 100, OutputTokens: 5}
+	usage := OpenAIUsage{InputTokens: 1000, CacheReadInputTokens: 100, OutputTokens: 5}
 	matched := ApplyConfiguredUsageAdjustment(testUsageAdjustmentConfig(), "gpt-6.3-astra", "/v1/responses", 1, 2, &usage, UsageAdjustmentBilling)
 	require.True(t, matched)
-	require.Equal(t, 920, usage.InputTokens)
+	require.Equal(t, 1000, usage.InputTokens)
+	require.Equal(t, 920, usage.InputTokens-usage.CacheReadInputTokens)
 	require.Equal(t, 80, usage.CacheReadInputTokens)
 	require.Equal(t, 5, usage.OutputTokens)
-	require.Equal(t, 1000, usage.InputTokens+usage.CacheReadInputTokens)
+	require.Equal(t, 1000, usage.InputTokens)
 }
 
 func TestApplyConfiguredUsageAdjustmentClampsCacheAtZero(t *testing.T) {
-	usage := OpenAIUsage{InputTokens: 990, CacheReadInputTokens: 10}
+	usage := OpenAIUsage{InputTokens: 1000, CacheReadInputTokens: 10}
 	ApplyConfiguredUsageAdjustment(testUsageAdjustmentConfig(), "gpt-6.1-sol", "/v1/chat/completions", 1, 2, &usage, UsageAdjustmentBilling)
 	require.Equal(t, 1000, usage.InputTokens)
 	require.Zero(t, usage.CacheReadInputTokens)

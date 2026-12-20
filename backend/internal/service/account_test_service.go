@@ -154,6 +154,8 @@ type AccountTestService struct {
 	openaiGatewayService      *OpenAIGatewayService
 	agentIdentityTaskMu       sync.Mutex
 	agentIdentityWS           agentIdentityWSConnectionInvalidator
+	intelligenceOnce          sync.Once
+	intelligenceErr           error
 	// grokWSDialer is optional; realtime account tests use the default OpenAI-style
 	// WS dialer when nil (supports proxy + coder/websocket handshake).
 	grokWSDialer openAIWSClientDialer
@@ -283,7 +285,7 @@ func generateSessionString() (string, error) {
 }
 
 // createTestPayload creates a Claude Code style test request payload
-func createTestPayload(modelID string) (map[string]any, error) {
+func createTestPayload(modelID string, prompts ...string) (map[string]any, error) {
 	sessionID, err := generateSessionString()
 	if err != nil {
 		return nil, err
@@ -297,7 +299,7 @@ func createTestPayload(modelID string) (map[string]any, error) {
 				"content": []map[string]any{
 					{
 						"type": "text",
-						"text": "hi",
+						"text": accountTestTextPrompt(prompts...),
 						"cache_control": map[string]string{
 							"type": "ephemeral",
 						},
@@ -350,16 +352,16 @@ func shouldUseStandardAnthropicAPIKeyProbe(account *Account) bool {
 	return isOfficialAnthropicAPIBaseURL(account.GetBaseURL())
 }
 
-func createClaudeAccountTestPayload(account *Account, modelID string) (map[string]any, error) {
+func createClaudeAccountTestPayload(account *Account, modelID string, prompts ...string) (map[string]any, error) {
 	if shouldUseStandardAnthropicAPIKeyProbe(account) {
 		return map[string]any{
 			"model":      modelID,
-			"messages":   []map[string]any{{"role": "user", "content": "hi"}},
+			"messages":   []map[string]any{{"role": "user", "content": accountTestTextPrompt(prompts...)}},
 			"max_tokens": 128,
 			"stream":     true,
 		}, nil
 	}
-	return createTestPayload(modelID)
+	return createTestPayload(modelID, prompts...)
 }
 
 func applyClaudeAccountTestHeaders(req *http.Request, account *Account, authToken string) {
@@ -404,6 +406,15 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	initAccountTestLogger(c, accountID, modelID, mode)
 	ctx := c.Request.Context()
 	testOpts := firstAccountTestOptions(opts)
+	// Apply the saved default only to ordinary text probes. Media and compaction
+	// keep their platform-specific defaults and payload formats.
+	if strings.TrimSpace(prompt) == "" && (mode == "" || mode == AccountTestModeDefault || mode == AccountTestModeGrokText) &&
+		!strings.Contains(strings.ToLower(modelID), "image") && !strings.Contains(strings.ToLower(modelID), "video") {
+		prompt = "hi"
+		if s.settingService != nil {
+			prompt = s.settingService.GetAccountTestPrompt(ctx)
+		}
+	}
 
 	// Get account
 	account, err := s.accountRepo.GetByID(ctx, accountID)
@@ -472,7 +483,7 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 		return s.testTypeSafeAccountConnection(c, account, prompt)
 	}
 
-	return s.testClaudeAccountConnection(c, account, modelID)
+	return s.testClaudeAccountConnection(c, account, modelID, prompt)
 }
 
 // testModelRoutedAccountConnection probes the native endpoint for the selected
@@ -590,7 +601,7 @@ func (s *AccountTestService) testCNProviderChatCompletionsConnection(c *gin.Cont
 }
 
 // testClaudeAccountConnection tests an Anthropic Claude account's connection
-func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account *Account, modelID string) error {
+func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account *Account, modelID string, prompts ...string) error {
 	ctx := c.Request.Context()
 
 	// Determine the model to use
@@ -648,7 +659,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	c.Writer.Header().Set("X-Accel-Buffering", "no")
 	c.Writer.Flush()
 
-	payload, err := createClaudeAccountTestPayload(account, testModelID)
+	payload, err := createClaudeAccountTestPayload(account, testModelID, prompts...)
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
 	}
@@ -966,7 +977,7 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	// A standard Platform API connectivity test must not identify as Codex:
 	// an organization can have Responses access without Codex API-key access.
 	officialAPIKey := credentialAccount.IsOpenAIApiKey() && isOfficialOpenAIModelsBaseURL(apiURL)
-	payload := createOpenAITestPayload(upstreamTestModelID, isOAuth)
+	payload := createOpenAITestPayload(upstreamTestModelID, isOAuth, prompt)
 	if officialAPIKey {
 		delete(payload, "instructions")
 	}
@@ -2549,7 +2560,7 @@ func (s *AccountTestService) routeAntigravityTest(c *gin.Context, account *Accou
 		if strings.HasPrefix(modelID, "gemini-") {
 			return s.testGeminiAccountConnection(c, account, modelID, prompt)
 		}
-		return s.testClaudeAccountConnection(c, account, modelID)
+		return s.testClaudeAccountConnection(c, account, modelID, prompt)
 	}
 	return s.testAntigravityAccountConnection(c, account, modelID, prompt)
 }
@@ -2861,7 +2872,7 @@ func (s *AccountTestService) processGeminiStream(c *gin.Context, body io.Reader)
 }
 
 // createOpenAITestPayload creates a test payload for OpenAI Responses API
-func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
+func createOpenAITestPayload(modelID string, isOAuth bool, prompts ...string) map[string]any {
 	payload := map[string]any{
 		"model": modelID,
 		"input": []map[string]any{
@@ -2870,7 +2881,7 @@ func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
 				"content": []map[string]any{
 					{
 						"type": "input_text",
-						"text": "hi",
+						"text": accountTestTextPrompt(prompts...),
 					},
 				},
 			},
@@ -2887,6 +2898,15 @@ func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
 	payload["instructions"] = openai.DefaultInstructions
 
 	return payload
+}
+
+// accountTestTextPrompt supplies the ordinary connection probe's message.
+// Empty values use the shared hi fallback without changing media payloads.
+func accountTestTextPrompt(prompts ...string) string {
+	if len(prompts) > 0 && strings.TrimSpace(prompts[0]) != "" {
+		return strings.TrimSpace(prompts[0])
+	}
+	return "hi"
 }
 
 func createOpenAIChatCompletionsTestPayload(modelID string, prompt string) map[string]any {

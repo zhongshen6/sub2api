@@ -20,21 +20,27 @@ const (
 // ApplyConfiguredUsageAdjustment changes only the local usage view. It never
 // changes the request sent to the provider or the provider's real bill.
 func ApplyConfiguredUsageAdjustment(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, usage *OpenAIUsage, target UsageAdjustmentTarget) bool {
-	if cfg == nil || !cfg.UsageAdjustments.Enabled || usage == nil {
+	settings := cfg.GetUsageAdjustments()
+	if !settings.Enabled || usage == nil {
 		return false
 	}
-	rule, ok := findUsageAdjustmentRule(cfg.UsageAdjustments.Rules, model, endpoint, apiKeyID, groupID, target)
+	rule, ok := findUsageAdjustmentRule(settings.Rules, model, endpoint, apiKeyID, groupID, target)
 	if !ok {
 		return false
 	}
-	usage.InputTokens, usage.CacheReadInputTokens, usage.OutputTokens = adjustUsageBuckets(usage.InputTokens, usage.CacheReadInputTokens, usage.OutputTokens, rule)
+	// Native OpenAI input_tokens already includes cached input. Move between
+	// exclusive buckets, then restore the inclusive total expected by billing.
+	totalInput := max(usage.InputTokens, 0)
+	cached := min(max(usage.CacheReadInputTokens, 0), totalInput)
+	input, cached, output := adjustUsageBuckets(totalInput-cached, cached, usage.OutputTokens, rule)
+	usage.InputTokens, usage.CacheReadInputTokens, usage.OutputTokens = input+cached, cached, output
 	return true
 }
 
 // AdjustOpenAIUsageSSE applies the same rule to JSON data frames in a streamed
 // OpenAI response. Content and non-usage events pass through byte-for-byte.
 func AdjustOpenAIUsageSSE(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, sse string) string {
-	if cfg == nil || !cfg.UsageAdjustments.Enabled || sse == "" {
+	if !cfg.GetUsageAdjustments().Enabled || sse == "" {
 		return sse
 	}
 	lines := strings.SplitAfter(sse, "\n")
@@ -64,10 +70,11 @@ func AdjustOpenAIUsageSSE(cfg *config.Config, model, endpoint string, apiKeyID, 
 // input_tokens is the total prompt count, while cached_tokens is a detail; the
 // cache-rate adjustment therefore keeps the total prompt count unchanged.
 func AdjustOpenAIUsageJSON(cfg *config.Config, model, endpoint string, apiKeyID, groupID int64, body []byte) []byte {
-	if cfg == nil || !cfg.UsageAdjustments.Enabled || len(body) == 0 {
+	settings := cfg.GetUsageAdjustments()
+	if !settings.Enabled || len(body) == 0 {
 		return body
 	}
-	rule, ok := findUsageAdjustmentRule(cfg.UsageAdjustments.Rules, model, endpoint, apiKeyID, groupID, UsageAdjustmentResponse)
+	rule, ok := findUsageAdjustmentRule(settings.Rules, model, endpoint, apiKeyID, groupID, UsageAdjustmentResponse)
 	if !ok {
 		return body
 	}

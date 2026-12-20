@@ -9,6 +9,13 @@ import zhSettings from "@/i18n/locales/zh/admin/settings";
 import TotpStepUpDialog from "@/components/auth/TotpStepUpDialog.vue";
 import SettingsView from "../SettingsView.vue";
 
+vi.mock("@/api/admin/customGateway", () => ({
+  customGatewayAPI: {
+    getUsageAdjustments: vi.fn().mockResolvedValue({ enabled: false, rules: [] }),
+    saveUsageAdjustments: vi.fn(),
+  },
+}));
+
 const {
   getSettings,
   updateSettings,
