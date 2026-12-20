@@ -117,7 +117,7 @@ func TestStateCredentialPlans(t *testing.T) {
 		if method != "host.auth.get" {
 			t.Fatalf("unexpected host call: %s", method)
 		}
-		index := payload.(map[string]string)["auth_index"]
+		index := fixtureValue[map[string]string](payload)["auth_index"]
 		metadata := map[string]string{"access_token": "private-access-token"}
 		switch index {
 		case "plus":

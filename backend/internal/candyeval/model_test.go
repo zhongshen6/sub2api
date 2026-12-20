@@ -17,8 +17,6 @@ import (
 // streamHost fakes the host's model streams on top of host: host.model.execute_stream streams the
 // Responses object that host returns for it as one response.completed event. A nil object streams nothing
 // until the stream is closed, like a stalled upstream.
-//
-//nolint:errcheck // Stream IDs are supplied by the synthetic host fixture below.
 func streamHost(host func(method string, payload any) (json.RawMessage, error)) func(string, any) (json.RawMessage, error) {
 	var mu sync.Mutex
 	var next int
@@ -26,7 +24,7 @@ func streamHost(host func(method string, payload any) (json.RawMessage, error)) 
 	return func(method string, payload any) (json.RawMessage, error) {
 		switch method {
 		case "host.model.stream_read":
-			id := payload.(map[string]any)["stream_id"].(string)
+			id := fixtureValue[string](fixtureValue[map[string]any](payload)["stream_id"])
 			mu.Lock()
 			event, open := streams[id]
 			delete(streams, id)
@@ -37,7 +35,7 @@ func streamHost(host func(method string, payload any) (json.RawMessage, error)) 
 			return json.Marshal(map[string]any{"payload": event, "done": !open})
 		case "host.model.stream_close":
 			mu.Lock()
-			close(closed[payload.(map[string]any)["stream_id"].(string)])
+			close(closed[fixtureValue[string](fixtureValue[map[string]any](payload)["stream_id"])])
 			mu.Unlock()
 			return json.RawMessage(`{}`), nil
 		}
@@ -57,13 +55,23 @@ func streamHost(host func(method string, payload any) (json.RawMessage, error)) 
 	}
 }
 
+// fixtureValue rejects malformed synthetic payloads without unchecked assertions.
+// A changed fixture contract fails immediately with its unexpected concrete type.
+func fixtureValue[T any](value any) T {
+	typed, ok := value.(T)
+	if !ok {
+		panic(fmt.Sprintf("unexpected fixture value %T", value))
+	}
+	return typed
+}
+
 // sentTurn decodes the Codex request in a host.model.execute_stream payload and returns it with the
 // user's prompt, the text of its last input item.
 func sentTurn(payload any) (body map[string]any, prompt string) {
-	_ = json.Unmarshal(payload.(map[string]any)["body"].([]byte), &body)
-	input := body["input"].([]any)
-	content := input[len(input)-1].(map[string]any)["content"].([]any)
-	return body, content[0].(map[string]any)["text"].(string)
+	_ = json.Unmarshal(fixtureValue[[]byte](fixtureValue[map[string]any](payload)["body"]), &body)
+	input := fixtureValue[[]any](body["input"])
+	content := fixtureValue[[]any](fixtureValue[map[string]any](input[len(input)-1])["content"])
+	return body, fixtureValue[string](fixtureValue[map[string]any](content[0])["text"])
 }
 
 func mockModelResponse(text string) json.RawMessage {
@@ -103,7 +111,7 @@ func TestAskCodexRetries(t *testing.T) {
 			setupTest(t)
 			var bodies []string
 			hostCall = streamHost(func(_ string, payload any) (json.RawMessage, error) {
-				bodies = append(bodies, string(payload.(map[string]any)["body"].([]byte)))
+				bodies = append(bodies, string(fixtureValue[[]byte](fixtureValue[map[string]any](payload)["body"])))
 				switch reply := tc.replies[len(bodies)-1].(type) {
 				case int:
 					return nil, &EnvelopeError{Code: "upstream", Message: "rejected", HTTPStatus: reply}
@@ -186,10 +194,10 @@ func TestExecuteModel(t *testing.T) {
 			hostCall = func(method string, payload any) (json.RawMessage, error) {
 				switch method {
 				case "host.model.execute_stream":
-					p := payload.(map[string]any)
+					p := fixtureValue[map[string]any](payload)
 					if p["entry_protocol"] != "openai-response" || p["exit_protocol"] != "openai-response" || p["stream"] != true ||
-						p["auth_id"] != "a" || p["forced_provider"] != "claude" || string(p["body"].([]byte)) != `{"input":"<q>"}` ||
-						p["headers"].(http.Header).Get("Originator") != "codex-tui" {
+						p["auth_id"] != "a" || p["forced_provider"] != "claude" || string(fixtureValue[[]byte](p["body"])) != `{"input":"<q>"}` ||
+						fixtureValue[http.Header](p["headers"]).Get("Originator") != "codex-tui" {
 						t.Errorf("request = %v, body = %s", p, p["body"])
 					}
 					return json.RawMessage(`{"stream_id":"s"}`), nil

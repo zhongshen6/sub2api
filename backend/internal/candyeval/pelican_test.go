@@ -37,10 +37,10 @@ func TestPelicanRun(t *testing.T) {
 			return json.RawMessage(`{"files":[{"id":"page","provider":"codex"},{"id":"tool","provider":"codex"}]}`), nil
 		}
 		// "none" leaves the effort to CPA.
-		if body, prompt := sentTurn(payload); prompt != variant.Prompt || body["reasoning"].(map[string]any)["effort"] != nil {
+		if body, prompt := sentTurn(payload); prompt != variant.Prompt || fixtureValue[map[string]any](body["reasoning"])["effort"] != nil {
 			t.Errorf("prompt = %q, reasoning = %v", prompt, body["reasoning"])
 		}
-		return answers[payload.(map[string]any)["auth_id"].(string)], nil
+		return answers[fixtureValue[string](fixtureValue[map[string]any](payload)["auth_id"])], nil
 	})
 	if response := pelicanRunResponse([]byte(`{"all":true,"model":"m","variant":"pelican"}`)); response.StatusCode != http.StatusBadRequest {
 		t.Fatalf("accepted an unknown variant: %s", response.Body)
