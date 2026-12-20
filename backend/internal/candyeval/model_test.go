@@ -17,6 +17,8 @@ import (
 // streamHost fakes the host's model streams on top of host: host.model.execute_stream streams the
 // Responses object that host returns for it as one response.completed event. A nil object streams nothing
 // until the stream is closed, like a stalled upstream.
+//
+//nolint:errcheck // Stream IDs are supplied by the synthetic host fixture below.
 func streamHost(host func(method string, payload any) (json.RawMessage, error)) func(string, any) (json.RawMessage, error) {
 	var mu sync.Mutex
 	var next int

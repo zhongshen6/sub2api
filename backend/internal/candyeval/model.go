@@ -142,7 +142,7 @@ func executeHostModel(ctx context.Context, auth credential, model string, body a
 	}
 	// The host closes a stream by itself only once it is read to the end. Closing it early ends the pending
 	// read and cancels the upstream request.
-	closeStream := sync.OnceFunc(func() { hostCall("host.model.stream_close", map[string]any{"stream_id": stream.ID}) })
+	closeStream := sync.OnceFunc(func() { _, _ = hostCall("host.model.stream_close", map[string]any{"stream_id": stream.ID}) })
 	defer closeStream()
 	stop := context.AfterFunc(ctx, closeStream)
 	defer stop()
