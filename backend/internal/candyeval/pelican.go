@@ -59,6 +59,8 @@ type pelicanRecord struct {
 }
 
 // summary drops the HTML, which previews load per record.
+//
+//nolint:unused // Required by the summaries generic interface in stateResponse.
 func (r pelicanRecord) summary() pelicanRecord {
 	r.HTML = ""
 	return r

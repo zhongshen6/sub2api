@@ -69,7 +69,10 @@ func TestRegistration(t *testing.T) {
 		var env struct {
 			Result managementResponse `json:"result"`
 		}
-		if json.Unmarshal(HandleMethod("management.handle", request), &env); env.Result.StatusCode != status {
+		if err := json.Unmarshal(HandleMethod("management.handle", request), &env); err != nil {
+			t.Fatal(err)
+		}
+		if env.Result.StatusCode != status {
 			t.Errorf("GET %s = %d, want %d", path, env.Result.StatusCode, status)
 		}
 	}

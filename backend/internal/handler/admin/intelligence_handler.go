@@ -36,9 +36,17 @@ func (h *AccountHandler) IntelligenceDispatch(c *gin.Context) {
 		Path   string          `json:"path" binding:"required,max=2048"`
 		Body   json.RawMessage `json:"body"`
 	}
-	if err := c.ShouldBindJSON(&request); err != nil {
-		response.BadRequest(c, "Invalid intelligence request")
-		return
+	if c.Request.Method == http.MethodGet {
+		request.Method, request.Path = http.MethodGet, c.Query("path")
+		if request.Path == "" || len(request.Path) > 2048 {
+			response.BadRequest(c, "Invalid intelligence request path")
+			return
+		}
+	} else {
+		if err := c.ShouldBindJSON(&request); err != nil {
+			response.BadRequest(c, "Invalid intelligence request")
+			return
+		}
 	}
 	if request.Method == http.MethodPatch && request.Path == "/v0/management/auth-files/status" {
 		var change struct {

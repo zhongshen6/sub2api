@@ -173,7 +173,7 @@ func answerOf(out responseBody) (result modelResponse, err error) {
 		}
 		for _, part := range item.Content {
 			if part.Type == "output_text" || part.Type == "text" {
-				answer.WriteString(part.Text)
+				_, _ = answer.WriteString(part.Text)
 			}
 		}
 	}

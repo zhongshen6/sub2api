@@ -185,7 +185,7 @@ func runFingerprint(ctx context.Context, auth credential, req fingerprintRunRequ
 	samples := make([]*fingerprintSample, fingerprintTarget)
 	for e := range events {
 		samples[e.index] = &e.sample
-		r.usage.add(e.output.usage)
+		r.add(e.output.usage)
 		if !errors.Is(e.err, context.Canceled) {
 			done++
 		}

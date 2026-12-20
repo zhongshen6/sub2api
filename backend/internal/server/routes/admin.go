@@ -48,6 +48,7 @@ func RegisterAdminRoutes(
 
 		// 账号管理
 		registerAccountRoutes(admin, h, stepUpAuth)
+		admin.GET("/intelligence/dispatch", h.Admin.Account.IntelligenceDispatch)
 		admin.POST("/intelligence/dispatch", h.Admin.Account.IntelligenceDispatch)
 
 		// 公告管理

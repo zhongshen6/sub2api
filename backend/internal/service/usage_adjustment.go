@@ -84,32 +84,40 @@ func AdjustOpenAIUsageJSON(cfg *config.Config, model, endpoint string, apiKeyID,
 	}
 	usage, ok := root["usage"].(map[string]any)
 	if !ok {
+		// Responses SSE terminal events nest usage inside response, unlike
+		// Chat Completions chunks and ordinary non-streaming response bodies.
+		if response, nested := root["response"].(map[string]any); nested {
+			usage, ok = response["usage"].(map[string]any)
+		}
+	}
+	if !ok {
 		return body
 	}
-	if total, ok := integerJSONValue(usage["prompt_tokens"]); ok {
-		if details, ok := usage["prompt_tokens_details"].(map[string]any); ok {
-			if cached, ok := integerJSONValue(details["cached_tokens"]); ok {
-				nextInput, nextCached, nextOutput := adjustUsageBuckets(total-cached, cached, integerJSONValueOrZero(usage["completion_tokens"]), rule)
-				details["cached_tokens"] = nextCached
-				usage["prompt_tokens"] = nextInput + nextCached
-				usage["completion_tokens"] = nextOutput
-				if _, exists := usage["total_tokens"]; exists {
-					usage["total_tokens"] = nextInput + nextCached + nextOutput
-				}
-			}
+	inputField, outputField, detailsField := "prompt_tokens", "completion_tokens", "prompt_tokens_details"
+	total, valid := integerJSONValue(usage[inputField])
+	if !valid {
+		inputField, outputField, detailsField = "input_tokens", "output_tokens", "input_tokens_details"
+		total, valid = integerJSONValue(usage[inputField])
+	}
+	if !valid {
+		return body
+	}
+	details, _ := usage[detailsField].(map[string]any)
+	total = max(total, 0)
+	cached := min(max(integerJSONValueOrZero(details["cached_tokens"]), 0), total)
+	nextInput, nextCached, nextOutput := adjustUsageBuckets(total-cached, cached, integerJSONValueOrZero(usage[outputField]), rule)
+	usage[inputField], usage[outputField] = nextInput+nextCached, nextOutput
+	// A missing cache detail means zero cache, not that all adjustments should
+	// be skipped. Only create the detail object if the rule introduces cache.
+	if details != nil || nextCached > 0 {
+		if details == nil {
+			details = make(map[string]any)
+			usage[detailsField] = details
 		}
-	} else if total, ok := integerJSONValue(usage["input_tokens"]); ok {
-		if details, ok := usage["input_tokens_details"].(map[string]any); ok {
-			if cached, ok := integerJSONValue(details["cached_tokens"]); ok {
-				nextInput, nextCached, nextOutput := adjustUsageBuckets(total-cached, cached, integerJSONValueOrZero(usage["output_tokens"]), rule)
-				details["cached_tokens"] = nextCached
-				usage["input_tokens"] = nextInput + nextCached
-				usage["output_tokens"] = nextOutput
-				if _, exists := usage["total_tokens"]; exists {
-					usage["total_tokens"] = nextInput + nextCached + nextOutput
-				}
-			}
-		}
+		details["cached_tokens"] = nextCached
+	}
+	if _, exists := usage["total_tokens"]; exists {
+		usage["total_tokens"] = nextInput + nextCached + nextOutput
 	}
 	result, err := json.Marshal(root)
 	if err != nil {

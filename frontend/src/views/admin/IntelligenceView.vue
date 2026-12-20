@@ -34,9 +34,12 @@ const hostWindow = window as Window & { sub2CandyHost?: NativeHost }
 const host: NativeHost = {
   sessionID: `sub2api-admin-${auth.user?.id || 0}`,
   async request(path, options = {}) {
-    const { data } = await apiClient.post<NativeReply>('/admin/intelligence/dispatch', {
-      method: options.method || 'GET', path, body: options.body
-    }, { signal: options.signal })
+    // Preserve read semantics so background polling is not audited as a write.
+    const method = options.method || 'GET'
+    const request = method === 'GET'
+      ? apiClient.get<NativeReply>('/admin/intelligence/dispatch', { params: { path }, signal: options.signal })
+      : apiClient.post<NativeReply>('/admin/intelligence/dispatch', { method, path, body: options.body }, { signal: options.signal })
+    const { data } = await request
     if (data.status_code >= 400) {
       const detail = data.body.error
       throw Object.assign(new Error(typeof detail === 'string' ? detail : `HTTP ${data.status_code}`), { status: data.status_code })

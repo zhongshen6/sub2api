@@ -27,8 +27,12 @@ func TestEvaluateCandy(t *testing.T) {
 		return mockModelResponse("答案是 21"), nil
 	})
 	r := evaluateCandy(context.Background(), credential{ID: "a", Provider: "claude"}, "m", "xhigh")
+	reasoning, ok := body["reasoning"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing reasoning payload: %v", body)
+	}
 	if r.Status != "correct" || r.Answer != "答案是 21" || r.InputTokens != 12 || r.OutputTokens != 3 || r.ReasoningTokens != 1 ||
-		prompt != candyPrompt || body["reasoning"].(map[string]any)["effort"] != "xhigh" {
+		prompt != candyPrompt || reasoning["effort"] != "xhigh" {
 		t.Fatalf("result = %+v, body = %v", r, body)
 	}
 	// Unsupported efforts stay as sent and fail the request, which is neither retried nor graded.
@@ -59,7 +63,12 @@ func TestCandyRunScope(t *testing.T) {
 		if (req.ID != "config" || req.Provider != "openai-compatible-demo") && (req.ID != "unknown" || req.Provider != "gemini") {
 			t.Errorf("unpinned or skipped request: %+v", req)
 		}
-		if body, _ := sentTurn(payload); body["reasoning"].(map[string]any)["effort"] != nil {
+		body, _ := sentTurn(payload)
+		reasoning, ok := body["reasoning"].(map[string]any)
+		if !ok {
+			t.Fatalf("missing reasoning payload: %v", body)
+		}
+		if reasoning["effort"] != nil {
 			t.Error("none sent a reasoning effort")
 		}
 		return mockModelResponse("21"), nil

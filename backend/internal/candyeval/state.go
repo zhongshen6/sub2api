@@ -105,6 +105,7 @@ func loadState() {
 	records = s
 	if version < stateSchemaVersion {
 		backup := fmt.Sprintf("%s.v%d.json", strings.TrimSuffix(statePath, ".json"), version)
+		// #nosec G703 -- statePath is host-owned and the schema suffix is an integer.
 		if err := os.WriteFile(backup, data, 0o600); err != nil {
 			blockSaving("旧版测试记录备份失败", err)
 			return
@@ -137,7 +138,7 @@ func writeState() error {
 		return err
 	}
 	tmp := statePath + ".tmp"
-	defer os.Remove(tmp)
+	defer func() { _ = os.Remove(tmp) }()
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}

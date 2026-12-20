@@ -121,7 +121,11 @@ func fingerprintTestHost(t *testing.T, answer func() (string, int)) {
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
 		body, prompt := sentTurn(payload)
-		if body["reasoning"].(map[string]any)["effort"] != nil || !strings.Contains(prompt, "355") {
+		reasoning, ok := body["reasoning"].(map[string]any)
+		if !ok {
+			t.Fatalf("missing reasoning payload: %v", body)
+		}
+		if reasoning["effort"] != nil || !strings.Contains(prompt, "355") {
 			t.Error("unexpected challenge parameters")
 		}
 		text, status := answer()
