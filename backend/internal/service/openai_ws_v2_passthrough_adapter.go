@@ -33,6 +33,7 @@ type openAIWSClientFrameConn struct {
 	// Upstream reports its own catalog ETag; clients compare it with the ETag
 	// of the manifest the gateway served them.
 	rewriteModelsETag func([]byte) []byte
+	adjustUsage       func([]byte) []byte
 }
 
 // openAIWSPolicyEnforcingFrameConn wraps a client-side FrameConn and runs
@@ -137,6 +138,7 @@ func openAIWSPassthroughPolicyModelFromSessionFrame(account *Account, payload []
 }
 
 type openAIWSPassthroughUsageMeta struct {
+	usageAdjustment          atomic.Pointer[usageAdjustmentRequest]
 	serviceTier              atomic.Pointer[string]
 	reasoningEffort          atomic.Pointer[string]
 	requestedReasoningEffort atomic.Pointer[string]
@@ -660,6 +662,9 @@ func (c *openAIWSClientFrameConn) WriteFrame(ctx context.Context, msgType coderw
 		if c.rewriteModelsETag != nil {
 			payload = c.rewriteModelsETag(payload)
 		}
+		if c.adjustUsage != nil {
+			payload = c.adjustUsage(payload)
+		}
 		if rewritten, changed := sanitizeOpenAICapacityShedErrorCodeForClient(payload); changed {
 			payload = rewritten
 		}
@@ -824,6 +829,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	// goroutine）和 OnTurnComplete / final result（runUpstreamToClient
 	// goroutine）之间同步当前 turn 的 usage metadata。
 	usageMeta.initFromFirstFrame(firstClientMessage, capturedSessionModel)
+	usageMeta.usageAdjustment.Store(s.BeginUsageAdjustment(c, initialRequestModel))
 	usageMeta.captureRequestedReasoningEffort(originalFirstClientMessage, capturedSessionModel)
 	_, initialUpstreamModel := usageMeta.turnModels(initialRequestModel)
 	SetOpsUpstreamModel(c, initialUpstreamModel)
@@ -991,6 +997,11 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 		rewriteModelsETag: func(payload []byte) []byte {
 			return rewriteCodexResponseMetadataModelsETag(getOpenAIGroupIDFromContext(c), payload)
 		},
+		// The relay parses raw upstream usage before this client-only rewrite.
+		// Atomic snapshots isolate the duplex reader from the next turn's draw.
+		adjustUsage: func(payload []byte) []byte {
+			return AdjustOpenAIUsageJSON(s.cfg, "", "/v1/responses", 0, 0, payload, usageMeta.usageAdjustment.Load())
+		},
 	}
 	policyClientConn := &openAIWSPolicyEnforcingFrameConn{
 		inner: clientFrameConn,
@@ -1147,6 +1158,9 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			//     service_tier 时按 default 处理，billing 应如实反映。
 			if policyErr == nil && blocked == nil && isResponseCreate {
 				usageMeta.updateFromResponseCreate(out, model, requestModelForThisFrame)
+				adjustment := s.newUsageAdjustmentRequest(c, requestModelForThisFrame)
+				usageMeta.usageAdjustment.Store(adjustment)
+				c.Set(usageAdjustmentRequestKey, adjustment)
 				_, actualModel := usageMeta.turnModels(requestModelForThisFrame)
 				SetOpsUpstreamModel(c, actualModel)
 				responseCreateAtCopy := responseCreateAt
@@ -1240,7 +1254,8 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				}
 				turnRequestModel, turnUpstreamModel := usageMeta.turnModels(turn.RequestModel)
 				turnResult := &OpenAIForwardResult{
-					RequestID: turn.RequestID,
+					usageAdjustment: usageMeta.usageAdjustment.Load(),
+					RequestID:       turn.RequestID,
 					Usage: OpenAIUsage{
 						InputTokens:              turn.Usage.InputTokens,
 						ImageInputTokens:         turn.Usage.ImageInputTokens,
@@ -1387,7 +1402,8 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 
 	resultRequestModel, resultUpstreamModel := usageMeta.turnModels(relayResult.RequestModel)
 	result := &OpenAIForwardResult{
-		RequestID: relayResult.RequestID,
+		usageAdjustment: usageMeta.usageAdjustment.Load(),
+		RequestID:       relayResult.RequestID,
 		Usage: OpenAIUsage{
 			InputTokens:              relayResult.Usage.InputTokens,
 			ImageInputTokens:         relayResult.Usage.ImageInputTokens,

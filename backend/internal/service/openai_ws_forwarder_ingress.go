@@ -510,7 +510,11 @@ func (s *OpenAIGatewayService) ProxyResponsesWebSocketFromClient(
 		// Each response.create is a new request; retries of the same turn reuse
 		// its draw, while the next turn receives a new immutable rule snapshot.
 		if adjustmentTurn != turn {
-			c.Set(usageAdjustmentRequestKey, nil)
+			// A new proxy invocation can be the same turn's account failover.
+			// Preserve its first draw; only a follow-up turn starts a new one.
+			if adjustmentTurn != 0 {
+				c.Set(usageAdjustmentRequestKey, nil)
+			}
 			s.BeginUsageAdjustment(c, originalModel)
 			adjustmentTurn = turn
 		}

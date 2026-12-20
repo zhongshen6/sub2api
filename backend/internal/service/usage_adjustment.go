@@ -31,13 +31,18 @@ func (s *OpenAIGatewayService) BeginUsageAdjustment(c *gin.Context, model string
 			return state
 		}
 	}
+	state := s.newUsageAdjustmentRequest(c, model)
+	c.Set(usageAdjustmentRequestKey, state)
+	return state
+}
+
+func (s *OpenAIGatewayService) newUsageAdjustmentRequest(c *gin.Context, model string) *usageAdjustmentRequest {
 	endpoint := ""
 	if c.Request != nil && c.Request.URL != nil {
 		endpoint = c.Request.URL.Path
 	}
 	state := &usageAdjustmentRequest{settings: s.cfg.GetUsageAdjustments(), sample: rand.Float64(),
 		model: model, endpoint: endpoint, apiKeyID: getAPIKeyIDFromContext(c), groupID: getOpenAIGroupIDFromContext(c)}
-	c.Set(usageAdjustmentRequestKey, state)
 	return state
 }
 
