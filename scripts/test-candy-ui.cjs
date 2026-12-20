@@ -247,7 +247,17 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
   assert.match(enableSwitchInput({id:'busy',source:'auth_files',provider:'codex',running:{test:'fingerprint'}}), /disabled/);
   assert.equal(run(`unavailableReason({status_message:'{"error":{"message":"The usage limit has been reached"}}'})`), 'The usage limit has been reached', 'upstream JSON errors show only their message');
   assert.doesNotMatch(enableSwitchInput({id:'claude:apikey:1',source:'ai_providers',provider:'claude'}), /disabled/, 'config API keys are switchable');
-  assert.match(enableSwitchInput({id:'openai-compatibility:demo:1',source:'ai_providers',provider:'openai-compatible-demo'}), /disabled/);
+  // Native API accounts use database IDs, unlike CPA's config-key identifiers.
+  for (const disabled of [false, true]) {
+    const nativeAPI = {id:'146',source:'ai_providers',provider:'openai',disabled};
+    assert.doesNotMatch(enableSwitchInput(nativeAPI), /disabled/, 'native API accounts must be switchable in both directions');
+    assert.equal(/checked/.test(enableSwitchInput(nativeAPI)), !disabled);
+    for (const renderer of ['renderCandyRow','renderCialloRow','renderFingerprintRow','renderPelicanRow']) {
+      const row = run(`${renderer}({...${JSON.stringify(nativeAPI)},candies:[],ciallos:[],fingerprints:[],pelicans:[]})`);
+      assert.doesNotMatch(row.match(/<input[^>]*data-enable="146"[^>]*>/)[0], /disabled/);
+      assert(!row.includes('请在 CPA 中启用或停用此凭证'));
+    }
+  }
   for (const [renderer, rows, expanded] of [['renderCandyRow','candy-rows','candyExpanded'], ['renderFingerprintRow','fingerprint-rows','fingerprintExpanded']]) {
     assert(run(`${renderer}({...credentials[0], candies:[], fingerprints:[], pelicans:[]})`).includes('data-enable="free"'));
     if (rows === 'fingerprint-rows') run(`initializeFingerprint()`);

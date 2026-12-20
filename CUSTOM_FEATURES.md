@@ -12,6 +12,9 @@ Ciallo, fingerprint attribution and pelican drawing. Its tabs, controls, selecti
 batch operations, previews, cancellation, retry/grading rules and history format
 are retained. Native OpenAI OAuth and API accounts are read from Sub2API, including
 their scheduling state. The original credential-type filters remain available.
+The existing enable switch directly updates that account's native scheduling
+state for both OAuth and API accounts, using the account management service and
+its scheduler-cache invalidation. No separate credential-file edit is required.
 
 Requests run through `OpenAIGatewayService.Forward` on the selected account.
 Sub2API owns authentication, refresh, proxies, model mapping and protocol handling.

@@ -53,9 +53,12 @@ func TestAdjustOpenAIUsageJSONKeepsPromptTotal(t *testing.T) {
 	adjusted := AdjustOpenAIUsageJSON(testUsageAdjustmentConfig(), "gpt-6.3-astra", "/v1/responses", 1, 2, body)
 	var root map[string]any
 	require.NoError(t, json.Unmarshal(adjusted, &root))
-	usage := root["usage"].(map[string]any)
+	usage, ok := root["usage"].(map[string]any)
+	require.True(t, ok)
 	require.Equal(t, float64(1000), usage["input_tokens"])
-	require.Equal(t, float64(80), usage["input_tokens_details"].(map[string]any)["cached_tokens"])
+	details, ok := usage["input_tokens_details"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, float64(80), details["cached_tokens"])
 }
 
 func TestCompareVersionsUnderstandsCustomBuilds(t *testing.T) {
