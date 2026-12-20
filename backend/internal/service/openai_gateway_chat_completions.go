@@ -810,12 +810,13 @@ func (s *OpenAIGatewayService) handleChatBufferedStreamingResponse(
 	if s.responseHeaderFilter != nil {
 		responseheaders.WriteFilteredHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	}
-	// 非流式响应必须为标准 JSON。上游被强制流式，其响应头 Content-Type 为
-	// text/event-stream，会经 WriteFilteredHeaders 透传进来；而 c.JSON 走 Gin 的
-	// writeContentType 仅在头不存在时才设置，无法覆盖。这里显式 Set 强制改回 JSON，
-	// 否则下游"看头判流式"的中间层（如 new-api）会把本应聚合的 JSON 当成 SSE 处理。
 	c.Writer.Header().Set("Content-Type", "application/json; charset=utf-8")
-	c.JSON(http.StatusOK, chatResp)
+	if responseBytes, err := json.Marshal(chatResp); err == nil {
+		responseBytes = AdjustOpenAIUsageJSON(s.cfg, originalModel, "/v1/chat/completions", getAPIKeyIDFromContext(c), 0, responseBytes)
+		c.Data(http.StatusOK, "application/json; charset=utf-8", responseBytes)
+	} else {
+		c.JSON(http.StatusOK, chatResp)
+	}
 
 	result := &OpenAIForwardResult{
 		RequestID:                     requestID,
@@ -1083,6 +1084,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			for _, chunk := range chunks {
 				refusalDetector.ObserveChatChunk(chunk)
 				sse, err := apicompat.ChatChunkToSSE(chunk)
+				sse = AdjustOpenAIUsageSSE(s.cfg, originalModel, "/v1/chat/completions", getAPIKeyIDFromContext(c), 0, sse)
 				if err != nil {
 					logger.L().Warn("openai chat_completions stream: failed to marshal chunk",
 						zap.Error(err),
@@ -1140,6 +1142,7 @@ func (s *OpenAIGatewayService) handleChatStreamingResponse(
 			for _, chunk := range finalChunks {
 				refusalDetector.ObserveChatChunk(chunk)
 				sse, err := apicompat.ChatChunkToSSE(chunk)
+				sse = AdjustOpenAIUsageSSE(s.cfg, originalModel, "/v1/chat/completions", getAPIKeyIDFromContext(c), 0, sse)
 				if err != nil {
 					continue
 				}

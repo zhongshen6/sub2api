@@ -46,6 +46,7 @@ services:
       - SIMPLE_MODE_GROUP_ISOLATION=${SIMPLE_MODE_GROUP_ISOLATION:-}
       - SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED=${SIMPLE_MODE_KEY_RATE_LIMIT_ENABLED:-false}
       - UPDATE_GITHUB_TOKEN=${UPDATE_GITHUB_TOKEN:-}
+      - SUB2API_UPDATE_REPOSITORY=${SUB2API_UPDATE_REPOSITORY:-zhongshen6/sub2api}
 
       # =======================================================================
       # Database Configuration (PostgreSQL) - Required

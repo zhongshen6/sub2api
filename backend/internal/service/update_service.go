@@ -30,7 +30,7 @@ var (
 const (
 	updateCacheKey = "update_check_cache"
 	updateCacheTTL = 1200 // 20 minutes
-	githubRepo     = "Wei-Shaw/sub2api"
+	githubRepo     = "zhongshen6/sub2api"
 
 	// Security: allowed download domains for updates
 	allowedDownloadHost = "github.com"
@@ -363,7 +363,7 @@ func (s *UpdateService) RollbackToVersion(ctx context.Context, version string) e
 // fetchRollbackCandidates fetches recent releases and keeps the newest
 // maxRollbackVersions entries strictly older than the current version.
 func (s *UpdateService) fetchRollbackCandidates(ctx context.Context) ([]*GitHubRelease, error) {
-	releases, err := s.githubClient.FetchRecentReleases(ctx, githubRepo, rollbackFetchPageSize)
+	releases, err := s.githubClient.FetchRecentReleases(ctx, updateRepository(), rollbackFetchPageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +400,7 @@ func (s *UpdateService) fetchRollbackCandidates(ctx context.Context) ([]*GitHubR
 }
 
 func (s *UpdateService) fetchLatestRelease(ctx context.Context) (*UpdateInfo, error) {
-	release, err := s.githubClient.FetchLatestRelease(ctx, githubRepo)
+	release, err := s.githubClient.FetchLatestRelease(ctx, updateRepository())
 	if err != nil {
 		return nil, err
 	}
@@ -637,32 +637,66 @@ func (s *UpdateService) saveToCache(ctx context.Context, info *UpdateInfo) {
 	_ = s.cache.SetUpdateInfo(ctx, string(data), time.Duration(updateCacheTTL)*time.Second)
 }
 
-// compareVersions compares two semantic versions
-func compareVersions(current, latest string) int {
-	currentParts := parseVersion(current)
-	latestParts := parseVersion(latest)
+// updateRepository resolves the fork used by the UI update checker and rollback path.
+func updateRepository() string {
+	if repo := strings.TrimSpace(os.Getenv("SUB2API_UPDATE_REPOSITORY")); repo != "" {
+		return repo
+	}
+	return githubRepo
+}
 
+type parsedVersion struct {
+	base       [3]int
+	custom     bool
+	customPart int
+}
+
+// compareVersions understands upstream semver and custom tags like
+// 0.2.30-custom.1, keeping custom builds newer than the same base release.
+func compareVersions(current, latest string) int {
+	a, b := parseVersion(current), parseVersion(latest)
 	for i := 0; i < 3; i++ {
-		if currentParts[i] < latestParts[i] {
+		if a.base[i] < b.base[i] {
 			return -1
 		}
-		if currentParts[i] > latestParts[i] {
+		if a.base[i] > b.base[i] {
 			return 1
 		}
+	}
+	if a.custom != b.custom {
+		if a.custom {
+			return 1
+		}
+		return -1
+	}
+	if a.customPart < b.customPart {
+		return -1
+	}
+	if a.customPart > b.customPart {
+		return 1
 	}
 	return 0
 }
 
-func parseVersion(v string) [3]int {
+func parseVersion(v string) parsedVersion {
+	result := parsedVersion{}
 	v = strings.TrimPrefix(v, "v")
+	base := v
 	if idx := strings.IndexByte(v, '-'); idx != -1 {
-		v = v[:idx]
+		base = v[:idx]
+		result.custom = true
+		for _, part := range strings.Split(v[idx+1:], ".") {
+			if parsed, err := strconv.Atoi(part); err == nil {
+				result.customPart = parsed
+			}
+		}
 	}
-	parts := strings.Split(v, ".")
-	result := [3]int{0, 0, 0}
-	for i := 0; i < len(parts) && i < 3; i++ {
-		if parsed, err := strconv.Atoi(parts[i]); err == nil {
-			result[i] = parsed
+	for i, part := range strings.Split(base, ".") {
+		if i >= 3 {
+			break
+		}
+		if parsed, err := strconv.Atoi(part); err == nil {
+			result.base[i] = parsed
 		}
 	}
 	return result

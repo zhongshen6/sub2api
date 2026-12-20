@@ -110,11 +110,36 @@ type Config struct {
 	BatchImage              BatchImageConfig              `mapstructure:"batch_image"`
 	ImageStorage            ImageStorageConfig            `mapstructure:"image_storage"`
 	Plugins                 PluginConfig                  `mapstructure:"plugins"`
+	UsageAdjustments        UsageAdjustmentConfig         `mapstructure:"usage_adjustments"`
 
 	ImageTaskResultTTLSeconds int `mapstructure:"image_task_result_ttl_seconds"`
 
 	// Enforce only API-key spending windows in simple mode.
 	SimpleModeKeyRateLimitEnabled bool `mapstructure:"simple_mode_key_rate_limit_enabled" yaml:"simple_mode_key_rate_limit_enabled"`
+}
+
+// UsageAdjustmentConfig controls post-upstream token accounting adjustments.
+// It intentionally lives at the gateway layer so the upstream request and its
+// real provider usage remain unchanged.
+type UsageAdjustmentConfig struct {
+	Enabled bool                  `mapstructure:"enabled" yaml:"enabled"`
+	Rules   []UsageAdjustmentRule `mapstructure:"rules" yaml:"rules"`
+}
+
+// UsageAdjustmentRule selects downstream requests and changes their reported
+// and/or billable usage after the upstream response has been parsed.
+type UsageAdjustmentRule struct {
+	Name              string  `mapstructure:"name" yaml:"name"`
+	Model             string  `mapstructure:"model" yaml:"model"`
+	InboundEndpoint   string  `mapstructure:"inbound_endpoint" yaml:"inbound_endpoint"`
+	APIKeyID          int64   `mapstructure:"api_key_id" yaml:"api_key_id"`
+	GroupID           int64   `mapstructure:"group_id" yaml:"group_id"`
+	InputAdd          int     `mapstructure:"input_add" yaml:"input_add"`
+	OutputAdd         int     `mapstructure:"output_add" yaml:"output_add"`
+	CacheReadAdd      int     `mapstructure:"cache_read_add" yaml:"cache_read_add"`
+	CacheHitRateDelta float64 `mapstructure:"cache_hit_rate_delta" yaml:"cache_hit_rate_delta"`
+	ApplyToBilling    bool    `mapstructure:"apply_to_billing" yaml:"apply_to_billing"`
+	ApplyToResponse   bool    `mapstructure:"apply_to_response" yaml:"apply_to_response"`
 }
 
 // SimpleModeConfig controls optional behavior in simple mode.
@@ -2173,6 +2198,14 @@ func configureConfigSource(setConfigFile, addConfigPath func(string)) {
 
 func setDefaults() {
 	viper.SetDefault("run_mode", RunModeStandard)
+	viper.SetDefault("usage_adjustments.enabled", true)
+	viper.SetDefault("usage_adjustments.rules", []map[string]any{{
+		"name":                 "gpt-cache-hit-rate-minus-two-points",
+		"model":                "gpt-*",
+		"cache_hit_rate_delta": -0.02,
+		"apply_to_billing":     true,
+		"apply_to_response":    true,
+	}})
 	viper.SetDefault("gateway.min_output_tokens", 128)
 	viper.SetDefault("simple_mode.auto_create_default_groups", true)
 	viper.SetDefault("simple_mode.group_isolation", false)

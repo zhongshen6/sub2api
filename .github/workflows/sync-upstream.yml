@@ -1,0 +1,70 @@
+﻿name: Sync Upstream And Release
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: upstream-sync-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout custom branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Merge upstream
+        id: merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add upstream https://github.com/Wei-Shaw/sub2api.git
+          git fetch upstream main --tags
+          before="$(git rev-parse HEAD)"
+          if ! git merge --no-edit upstream/main; then
+            git merge --abort || true
+            echo 'Upstream merge conflict. No release was created.' >&2
+            exit 1
+          fi
+          after="$(git rev-parse HEAD)"
+          if [[ "$before" == "$after" ]]; then
+            echo 'Already synchronized.'
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Bump custom build version
+        if: steps.merge.outputs.changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          path = Path('backend/cmd/server/VERSION')
+          old = path.read_text(encoding='utf-8').strip()
+          base = re.match(r'^(\d+\.\d+\.\d+)', old)
+          if not base:
+              raise SystemExit(f'invalid upstream VERSION: {old!r}')
+          suffix = re.search(r'-custom\.(\d+)$', old)
+          build = int(suffix.group(1)) + 1 if suffix else 1
+          path.write_text(f'{base.group(1)}-custom.{build}\n', encoding='utf-8')
+          PY
+          version="$(tr -d '[:space:]' < backend/cmd/server/VERSION)"
+          git add backend/cmd/server/VERSION
+          git commit -m "chore: publish custom build ${version}"
+          git tag -a "v${version}" -m "Sub2API custom ${version}"
+          git push origin main
+          git push origin "v${version}"

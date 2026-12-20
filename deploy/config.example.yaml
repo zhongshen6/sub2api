@@ -1401,3 +1401,13 @@ image_storage:
   presign_expiry_hours: 24
   # 当上游返回的是图片 url 时，下载该图片再转存的字节上限（默认 32MB）
   max_download_bytes: 33554432
+# Local usage accounting adjustments. These change only Sub2API billing and
+# client-facing usage fields; upstream requests and provider billing stay unchanged.
+usage_adjustments:
+  enabled: true
+  rules:
+    - name: gpt-cache-hit-rate-minus-two-points
+      model: "gpt-*"
+      cache_hit_rate_delta: -0.02
+      apply_to_billing: true
+      apply_to_response: true
