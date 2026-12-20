@@ -400,9 +400,24 @@ func (s *UpdateService) fetchRollbackCandidates(ctx context.Context) ([]*GitHubR
 }
 
 func (s *UpdateService) fetchLatestRelease(ctx context.Context) (*UpdateInfo, error) {
-	release, err := s.githubClient.FetchLatestRelease(ctx, updateRepository())
+	// GitHub excludes prereleases from /releases/latest. Custom builds use a
+	// suffix, so select the highest non-draft release ourselves and include
+	// prereleases from the custom repository.
+	releases, err := s.githubClient.FetchRecentReleases(ctx, updateRepository(), rollbackFetchPageSize)
 	if err != nil {
 		return nil, err
+	}
+	var release *GitHubRelease
+	for _, candidate := range releases {
+		if candidate == nil || candidate.Draft {
+			continue
+		}
+		if release == nil || compareVersions(release.TagName, candidate.TagName) < 0 {
+			release = candidate
+		}
+	}
+	if release == nil {
+		return nil, fmt.Errorf("no published releases found in %s", updateRepository())
 	}
 
 	latestVersion := strings.TrimPrefix(release.TagName, "v")
