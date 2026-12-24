@@ -38,6 +38,11 @@ func (s *updateServiceGitHubClientStub) FetchLatestRelease(context.Context, stri
 }
 
 func (s *updateServiceGitHubClientStub) FetchRecentReleases(context.Context, string, int) ([]*GitHubRelease, error) {
+	// The custom fork selects releases from the recent list so custom prereleases
+	// remain visible; upstream update tests historically populated only release.
+	if s.recentReleases == nil && s.release != nil {
+		return []*GitHubRelease{s.release}, nil
+	}
 	return s.recentReleases, s.recentErr
 }
 
