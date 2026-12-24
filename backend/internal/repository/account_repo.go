@@ -15,6 +15,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -1201,6 +1202,27 @@ func (r *accountRepository) ListOpsAccountsForStats(ctx context.Context, platfor
 func accountListOrder(params pagination.PaginationParams) []func(*entsql.Selector) {
 	sortBy := strings.ToLower(strings.TrimSpace(params.SortBy))
 	sortOrder := params.NormalizedSortOrder(pagination.SortOrderAsc)
+	if sortBy == "status" {
+		return []func(*entsql.Selector){func(s *entsql.Selector) {
+			direction := "ASC"
+			if sortOrder == pagination.SortOrderDesc {
+				direction = "DESC"
+			}
+			// Sort effective badges before pagination, not the shared active status.
+			number := func(key string) string {
+				return fmt.Sprintf("(CASE WHEN jsonb_typeof(%s->'%s') = 'number' THEN (%s->>'%s')::numeric ELSE 0 END)", s.C(dbaccount.FieldExtra), key, s.C(dbaccount.FieldExtra), key)
+			}
+			quota := make([]string, 0, 3)
+			for _, prefix := range []string{"quota", "quota_daily", "quota_weekly"} {
+				limit, used := number(prefix+"_limit"), number(prefix+"_used")
+				quota = append(quota, "("+limit+" > 0 AND "+used+" >= "+limit+")")
+			}
+			// Follow the badge's precedence when several scheduling flags coexist.
+			expression := fmt.Sprintf("CASE WHEN %s = 'error' THEN 9 WHEN %s > CURRENT_TIMESTAMP THEN 3 WHEN %s > CURRENT_TIMESTAMP THEN 2 WHEN %s > CURRENT_TIMESTAMP THEN 8 WHEN %s <> 'active' THEN 7 WHEN (%s) THEN 5 WHEN NOT %s THEN 4 ELSE 0 END", s.C(dbaccount.FieldStatus), s.C(dbaccount.FieldRateLimitResetAt), s.C(dbaccount.FieldOverloadUntil), s.C(dbaccount.FieldTempUnschedulableUntil), s.C(dbaccount.FieldStatus), strings.Join(quota, " OR "), s.C(dbaccount.FieldSchedulable))
+			s.OrderExpr(entsql.Expr(expression + " " + direction))
+			s.OrderBy(entsql.Asc(s.C(dbaccount.FieldName)), entsql.Asc(s.C(dbaccount.FieldID)))
+		}}
+	}
 	if sortBy == "upstream_billing_rate" {
 		direction := "ASC"
 		tieOrder := entsql.Asc

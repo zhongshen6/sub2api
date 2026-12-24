@@ -1312,6 +1312,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 				)
 				continue
 			}
+			if retryErr := configuredUpstreamRetryError(c, account, resp.StatusCode, resp.Header, respBody); retryErr != nil {
+				return nil, retryErr
+			}
 			if !isClaudeSafeguardForAccount(account, resp.StatusCode, respBody, originalModel, billingModel, upstreamModel) &&
 				s.shouldFailoverOpenAIUpstreamResponse(account, resp.StatusCode, upstreamMsg, respBody) {
 				upstreamDetail := ""

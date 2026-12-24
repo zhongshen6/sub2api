@@ -13,6 +13,7 @@ func BindErrorPassthroughService(c *gin.Context, svc *ErrorPassthroughService) {
 		return
 	}
 	c.Set(errorPassthroughServiceContextKey, svc)
+	bindConfiguredChannelRetry(c, svc)
 }
 
 func getBoundErrorPassthroughService(c *gin.Context) *ErrorPassthroughService {

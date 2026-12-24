@@ -468,7 +468,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 					h.gatewayService.RecordOpenAIAccountSwitch()
 					failedAccountIDs[account.ID] = struct{}{}
 					lastFailoverErr = failoverErr
-					if switchCount >= maxAccountSwitches {
+					if switchCount >= maxAccountSwitches && failoverErr.Reason != service.ConfiguredUpstreamRetryReason {
 						h.handleFailoverExhausted(c, failoverErr, streamStarted)
 						return
 					}

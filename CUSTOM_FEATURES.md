@@ -4,6 +4,28 @@ The custom implementation revision follows `MAJOR.MINOR.PATCH-custom.N`.
 Local changes advance only N. Synchronizing an official stable upstream Release
 advances only MAJOR.MINOR.PATCH and preserves N.
 
+## Request routing and error recovery
+
+Native compaction requests honor each account's Compact capability override and
+probe state without enabling legacy compact model remapping. Ordinary requests
+with existing compaction history do not trigger this capability requirement.
+Session affinity is a preference among equal-priority eligible accounts; changing
+priority takes effect on the next request. Stateful response IDs and task-owner
+bindings retain their continuity requirements, and unhealthy-session escape
+continues to exclude the escaped account from that request's balancing pass.
+
+Accounts status sorting uses effective scheduling state before pagination,
+including manual pause, temporary pause, quotas, rate limits, overload and errors.
+
+The existing administrator Error Rules editor supports Retry on Another Upstream
+Channel and a limit of 2 to 10 distinct channels, including the original attempt.
+The initial OpenAI rule matches upstream HTTP 400, 502 and 503 and allows three
+channels. API accounts sharing the same endpoint count as one channel, regardless
+of key, trailing slash or the conventional /v1 suffix. Rule snapshots and failed
+channel exclusions are request-local; policy retries do not disable accounts.
+HTTP and pre-output SSE errors share the policy, while already emitted text or
+tool calls are not replayed. Existing response formatting is applied at exhaustion.
+
 ## Administrator user notes
 
 Dashboard user-trend legends prefer the user's administrator note, falling back

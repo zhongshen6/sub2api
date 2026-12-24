@@ -322,6 +322,19 @@
           </div>
         </div>
 
+        <!-- Retry applies before response formatting and never disables the account. -->
+        <div class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
+          <label class="flex items-center gap-2 text-sm">
+            <input v-model="form.retry_next_account" type="checkbox" class="rounded border-gray-300 text-primary-600" />
+            {{ t('admin.errorPassthrough.form.retryNextAccount') }}
+          </label>
+          <p class="input-hint text-xs">{{ t('admin.errorPassthrough.form.retryNextAccountHint') }}</p>
+          <div v-if="form.retry_next_account" class="mt-2">
+            <label class="input-label text-xs">{{ t('admin.errorPassthrough.form.maxChannels') }}</label>
+            <input v-model.number="form.max_channels" type="number" min="2" max="10" class="input text-sm" />
+          </div>
+        </div>
+
         <!-- Response Behavior -->
         <div class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
           <h4 class="mb-2 text-sm font-medium text-gray-900 dark:text-white">
@@ -468,6 +481,8 @@ const errorCodesInput = ref('')
 const keywordsInput = ref('')
 
 const form = reactive({
+	 retry_next_account: false,
+	 max_channels: 3,
   name: '',
   enabled: true,
   priority: 0,
@@ -508,6 +523,8 @@ const loadRules = async () => {
 }
 
 const resetForm = () => {
+	form.retry_next_account = false
+	form.max_channels = 3
   form.name = ''
   form.enabled = true
   form.priority = 0
@@ -531,6 +548,8 @@ const closeFormModal = () => {
 }
 
 const handleEdit = (rule: ErrorPassthroughRule) => {
+	form.retry_next_account = rule.retry_next_account ?? false
+	form.max_channels = rule.max_channels ?? 3
   editingRule.value = rule
   form.name = rule.name
   form.enabled = rule.enabled
@@ -593,6 +612,8 @@ const handleSubmit = async () => {
       keywords: keywords,
       match_mode: form.match_mode,
       platforms: form.platforms,
+	  retry_next_account: form.retry_next_account,
+	  max_channels: form.max_channels,
       passthrough_code: form.passthrough_code,
       response_code: form.passthrough_code ? null : form.response_code,
       passthrough_body: form.passthrough_body,

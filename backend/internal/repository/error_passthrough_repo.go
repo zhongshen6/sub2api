@@ -50,6 +50,8 @@ func (r *errorPassthroughRepository) GetByID(ctx context.Context, id int64) (*mo
 func (r *errorPassthroughRepository) Create(ctx context.Context, rule *model.ErrorPassthroughRule) (*model.ErrorPassthroughRule, error) {
 	builder := r.client.ErrorPassthroughRule.Create().
 		SetName(rule.Name).
+		SetRetryNextAccount(rule.RetryNextAccount).
+		SetMaxChannels(rule.MaxChannels).
 		SetEnabled(rule.Enabled).
 		SetPriority(rule.Priority).
 		SetMatchMode(rule.MatchMode).
@@ -86,6 +88,8 @@ func (r *errorPassthroughRepository) Create(ctx context.Context, rule *model.Err
 // Update 更新规则
 func (r *errorPassthroughRepository) Update(ctx context.Context, rule *model.ErrorPassthroughRule) (*model.ErrorPassthroughRule, error) {
 	builder := r.client.ErrorPassthroughRule.UpdateOneID(rule.ID).
+		SetRetryNextAccount(rule.RetryNextAccount).
+		SetMaxChannels(rule.MaxChannels).
 		SetName(rule.Name).
 		SetEnabled(rule.Enabled).
 		SetPriority(rule.Priority).
@@ -141,19 +145,21 @@ func (r *errorPassthroughRepository) Delete(ctx context.Context, id int64) error
 // toModel 将 Ent 实体转换为服务模型
 func (r *errorPassthroughRepository) toModel(e *ent.ErrorPassthroughRule) *model.ErrorPassthroughRule {
 	rule := &model.ErrorPassthroughRule{
-		ID:              int64(e.ID),
-		Name:            e.Name,
-		Enabled:         e.Enabled,
-		Priority:        e.Priority,
-		ErrorCodes:      e.ErrorCodes,
-		Keywords:        e.Keywords,
-		MatchMode:       e.MatchMode,
-		Platforms:       e.Platforms,
-		PassthroughCode: e.PassthroughCode,
-		PassthroughBody: e.PassthroughBody,
-		SkipMonitoring:  e.SkipMonitoring,
-		CreatedAt:       e.CreatedAt,
-		UpdatedAt:       e.UpdatedAt,
+		ID:               int64(e.ID),
+		RetryNextAccount: e.RetryNextAccount,
+		MaxChannels:      e.MaxChannels,
+		Name:             e.Name,
+		Enabled:          e.Enabled,
+		Priority:         e.Priority,
+		ErrorCodes:       e.ErrorCodes,
+		Keywords:         e.Keywords,
+		MatchMode:        e.MatchMode,
+		Platforms:        e.Platforms,
+		PassthroughCode:  e.PassthroughCode,
+		PassthroughBody:  e.PassthroughBody,
+		SkipMonitoring:   e.SkipMonitoring,
+		CreatedAt:        e.CreatedAt,
+		UpdatedAt:        e.UpdatedAt,
 	}
 
 	if e.ResponseCode != nil {

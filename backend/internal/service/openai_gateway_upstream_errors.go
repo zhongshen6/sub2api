@@ -622,6 +622,9 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 	}
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
+	if retryErr := configuredUpstreamRetryError(c, account, resp.StatusCode, resp.Header, body); retryErr != nil {
+		return nil, retryErr
+	}
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 	upstreamDetail := ""
 	if s.cfg != nil && s.cfg.Gateway.LogUpstreamErrorBody {
@@ -915,6 +918,9 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	}
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
+	if retryErr := configuredUpstreamRetryError(c, account, resp.StatusCode, resp.Header, body); retryErr != nil {
+		return nil, retryErr
+	}
 	if upstreamMsg == "" {
 		upstreamMsg = fmt.Sprintf("Upstream error: %d", resp.StatusCode)
 	}

@@ -64,6 +64,16 @@ func UpdatedAt(v time.Time) predicate.ErrorPassthroughRule {
 	return predicate.ErrorPassthroughRule(sql.FieldEQ(FieldUpdatedAt, v))
 }
 
+// RetryNextAccount applies equality check predicate on the "retry_next_account" field. It's identical to RetryNextAccountEQ.
+func RetryNextAccount(v bool) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldEQ(FieldRetryNextAccount, v))
+}
+
+// MaxChannels applies equality check predicate on the "max_channels" field. It's identical to MaxChannelsEQ.
+func MaxChannels(v int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldEQ(FieldMaxChannels, v))
+}
+
 // Name applies equality check predicate on the "name" field. It's identical to NameEQ.
 func Name(v string) predicate.ErrorPassthroughRule {
 	return predicate.ErrorPassthroughRule(sql.FieldEQ(FieldName, v))
@@ -192,6 +202,56 @@ func UpdatedAtLT(v time.Time) predicate.ErrorPassthroughRule {
 // UpdatedAtLTE applies the LTE predicate on the "updated_at" field.
 func UpdatedAtLTE(v time.Time) predicate.ErrorPassthroughRule {
 	return predicate.ErrorPassthroughRule(sql.FieldLTE(FieldUpdatedAt, v))
+}
+
+// RetryNextAccountEQ applies the EQ predicate on the "retry_next_account" field.
+func RetryNextAccountEQ(v bool) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldEQ(FieldRetryNextAccount, v))
+}
+
+// RetryNextAccountNEQ applies the NEQ predicate on the "retry_next_account" field.
+func RetryNextAccountNEQ(v bool) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldNEQ(FieldRetryNextAccount, v))
+}
+
+// MaxChannelsEQ applies the EQ predicate on the "max_channels" field.
+func MaxChannelsEQ(v int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldEQ(FieldMaxChannels, v))
+}
+
+// MaxChannelsNEQ applies the NEQ predicate on the "max_channels" field.
+func MaxChannelsNEQ(v int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldNEQ(FieldMaxChannels, v))
+}
+
+// MaxChannelsIn applies the In predicate on the "max_channels" field.
+func MaxChannelsIn(vs ...int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldIn(FieldMaxChannels, vs...))
+}
+
+// MaxChannelsNotIn applies the NotIn predicate on the "max_channels" field.
+func MaxChannelsNotIn(vs ...int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldNotIn(FieldMaxChannels, vs...))
+}
+
+// MaxChannelsGT applies the GT predicate on the "max_channels" field.
+func MaxChannelsGT(v int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldGT(FieldMaxChannels, v))
+}
+
+// MaxChannelsGTE applies the GTE predicate on the "max_channels" field.
+func MaxChannelsGTE(v int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldGTE(FieldMaxChannels, v))
+}
+
+// MaxChannelsLT applies the LT predicate on the "max_channels" field.
+func MaxChannelsLT(v int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldLT(FieldMaxChannels, v))
+}
+
+// MaxChannelsLTE applies the LTE predicate on the "max_channels" field.
+func MaxChannelsLTE(v int) predicate.ErrorPassthroughRule {
+	return predicate.ErrorPassthroughRule(sql.FieldLTE(FieldMaxChannels, v))
 }
 
 // NameEQ applies the EQ predicate on the "name" field.

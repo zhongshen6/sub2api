@@ -50,6 +50,34 @@ func (_c *ErrorPassthroughRuleCreate) SetNillableUpdatedAt(v *time.Time) *ErrorP
 	return _c
 }
 
+// SetRetryNextAccount sets the "retry_next_account" field.
+func (_c *ErrorPassthroughRuleCreate) SetRetryNextAccount(v bool) *ErrorPassthroughRuleCreate {
+	_c.mutation.SetRetryNextAccount(v)
+	return _c
+}
+
+// SetNillableRetryNextAccount sets the "retry_next_account" field if the given value is not nil.
+func (_c *ErrorPassthroughRuleCreate) SetNillableRetryNextAccount(v *bool) *ErrorPassthroughRuleCreate {
+	if v != nil {
+		_c.SetRetryNextAccount(*v)
+	}
+	return _c
+}
+
+// SetMaxChannels sets the "max_channels" field.
+func (_c *ErrorPassthroughRuleCreate) SetMaxChannels(v int) *ErrorPassthroughRuleCreate {
+	_c.mutation.SetMaxChannels(v)
+	return _c
+}
+
+// SetNillableMaxChannels sets the "max_channels" field if the given value is not nil.
+func (_c *ErrorPassthroughRuleCreate) SetNillableMaxChannels(v *int) *ErrorPassthroughRuleCreate {
+	if v != nil {
+		_c.SetMaxChannels(*v)
+	}
+	return _c
+}
+
 // SetName sets the "name" field.
 func (_c *ErrorPassthroughRuleCreate) SetName(v string) *ErrorPassthroughRuleCreate {
 	_c.mutation.SetName(v)
@@ -243,6 +271,14 @@ func (_c *ErrorPassthroughRuleCreate) defaults() {
 		v := errorpassthroughrule.DefaultUpdatedAt()
 		_c.mutation.SetUpdatedAt(v)
 	}
+	if _, ok := _c.mutation.RetryNextAccount(); !ok {
+		v := errorpassthroughrule.DefaultRetryNextAccount
+		_c.mutation.SetRetryNextAccount(v)
+	}
+	if _, ok := _c.mutation.MaxChannels(); !ok {
+		v := errorpassthroughrule.DefaultMaxChannels
+		_c.mutation.SetMaxChannels(v)
+	}
 	if _, ok := _c.mutation.Enabled(); !ok {
 		v := errorpassthroughrule.DefaultEnabled
 		_c.mutation.SetEnabled(v)
@@ -276,6 +312,12 @@ func (_c *ErrorPassthroughRuleCreate) check() error {
 	}
 	if _, ok := _c.mutation.UpdatedAt(); !ok {
 		return &ValidationError{Name: "updated_at", err: errors.New(`ent: missing required field "ErrorPassthroughRule.updated_at"`)}
+	}
+	if _, ok := _c.mutation.RetryNextAccount(); !ok {
+		return &ValidationError{Name: "retry_next_account", err: errors.New(`ent: missing required field "ErrorPassthroughRule.retry_next_account"`)}
+	}
+	if _, ok := _c.mutation.MaxChannels(); !ok {
+		return &ValidationError{Name: "max_channels", err: errors.New(`ent: missing required field "ErrorPassthroughRule.max_channels"`)}
 	}
 	if _, ok := _c.mutation.Name(); !ok {
 		return &ValidationError{Name: "name", err: errors.New(`ent: missing required field "ErrorPassthroughRule.name"`)}
@@ -342,6 +384,14 @@ func (_c *ErrorPassthroughRuleCreate) createSpec() (*ErrorPassthroughRule, *sqlg
 	if value, ok := _c.mutation.UpdatedAt(); ok {
 		_spec.SetField(errorpassthroughrule.FieldUpdatedAt, field.TypeTime, value)
 		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.RetryNextAccount(); ok {
+		_spec.SetField(errorpassthroughrule.FieldRetryNextAccount, field.TypeBool, value)
+		_node.RetryNextAccount = value
+	}
+	if value, ok := _c.mutation.MaxChannels(); ok {
+		_spec.SetField(errorpassthroughrule.FieldMaxChannels, field.TypeInt, value)
+		_node.MaxChannels = value
 	}
 	if value, ok := _c.mutation.Name(); ok {
 		_spec.SetField(errorpassthroughrule.FieldName, field.TypeString, value)
@@ -456,6 +506,36 @@ func (u *ErrorPassthroughRuleUpsert) SetUpdatedAt(v time.Time) *ErrorPassthrough
 // UpdateUpdatedAt sets the "updated_at" field to the value that was provided on create.
 func (u *ErrorPassthroughRuleUpsert) UpdateUpdatedAt() *ErrorPassthroughRuleUpsert {
 	u.SetExcluded(errorpassthroughrule.FieldUpdatedAt)
+	return u
+}
+
+// SetRetryNextAccount sets the "retry_next_account" field.
+func (u *ErrorPassthroughRuleUpsert) SetRetryNextAccount(v bool) *ErrorPassthroughRuleUpsert {
+	u.Set(errorpassthroughrule.FieldRetryNextAccount, v)
+	return u
+}
+
+// UpdateRetryNextAccount sets the "retry_next_account" field to the value that was provided on create.
+func (u *ErrorPassthroughRuleUpsert) UpdateRetryNextAccount() *ErrorPassthroughRuleUpsert {
+	u.SetExcluded(errorpassthroughrule.FieldRetryNextAccount)
+	return u
+}
+
+// SetMaxChannels sets the "max_channels" field.
+func (u *ErrorPassthroughRuleUpsert) SetMaxChannels(v int) *ErrorPassthroughRuleUpsert {
+	u.Set(errorpassthroughrule.FieldMaxChannels, v)
+	return u
+}
+
+// UpdateMaxChannels sets the "max_channels" field to the value that was provided on create.
+func (u *ErrorPassthroughRuleUpsert) UpdateMaxChannels() *ErrorPassthroughRuleUpsert {
+	u.SetExcluded(errorpassthroughrule.FieldMaxChannels)
+	return u
+}
+
+// AddMaxChannels adds v to the "max_channels" field.
+func (u *ErrorPassthroughRuleUpsert) AddMaxChannels(v int) *ErrorPassthroughRuleUpsert {
+	u.Add(errorpassthroughrule.FieldMaxChannels, v)
 	return u
 }
 
@@ -719,6 +799,41 @@ func (u *ErrorPassthroughRuleUpsertOne) SetUpdatedAt(v time.Time) *ErrorPassthro
 func (u *ErrorPassthroughRuleUpsertOne) UpdateUpdatedAt() *ErrorPassthroughRuleUpsertOne {
 	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetRetryNextAccount sets the "retry_next_account" field.
+func (u *ErrorPassthroughRuleUpsertOne) SetRetryNextAccount(v bool) *ErrorPassthroughRuleUpsertOne {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.SetRetryNextAccount(v)
+	})
+}
+
+// UpdateRetryNextAccount sets the "retry_next_account" field to the value that was provided on create.
+func (u *ErrorPassthroughRuleUpsertOne) UpdateRetryNextAccount() *ErrorPassthroughRuleUpsertOne {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.UpdateRetryNextAccount()
+	})
+}
+
+// SetMaxChannels sets the "max_channels" field.
+func (u *ErrorPassthroughRuleUpsertOne) SetMaxChannels(v int) *ErrorPassthroughRuleUpsertOne {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.SetMaxChannels(v)
+	})
+}
+
+// AddMaxChannels adds v to the "max_channels" field.
+func (u *ErrorPassthroughRuleUpsertOne) AddMaxChannels(v int) *ErrorPassthroughRuleUpsertOne {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.AddMaxChannels(v)
+	})
+}
+
+// UpdateMaxChannels sets the "max_channels" field to the value that was provided on create.
+func (u *ErrorPassthroughRuleUpsertOne) UpdateMaxChannels() *ErrorPassthroughRuleUpsertOne {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.UpdateMaxChannels()
 	})
 }
 
@@ -1182,6 +1297,41 @@ func (u *ErrorPassthroughRuleUpsertBulk) SetUpdatedAt(v time.Time) *ErrorPassthr
 func (u *ErrorPassthroughRuleUpsertBulk) UpdateUpdatedAt() *ErrorPassthroughRuleUpsertBulk {
 	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
 		s.UpdateUpdatedAt()
+	})
+}
+
+// SetRetryNextAccount sets the "retry_next_account" field.
+func (u *ErrorPassthroughRuleUpsertBulk) SetRetryNextAccount(v bool) *ErrorPassthroughRuleUpsertBulk {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.SetRetryNextAccount(v)
+	})
+}
+
+// UpdateRetryNextAccount sets the "retry_next_account" field to the value that was provided on create.
+func (u *ErrorPassthroughRuleUpsertBulk) UpdateRetryNextAccount() *ErrorPassthroughRuleUpsertBulk {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.UpdateRetryNextAccount()
+	})
+}
+
+// SetMaxChannels sets the "max_channels" field.
+func (u *ErrorPassthroughRuleUpsertBulk) SetMaxChannels(v int) *ErrorPassthroughRuleUpsertBulk {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.SetMaxChannels(v)
+	})
+}
+
+// AddMaxChannels adds v to the "max_channels" field.
+func (u *ErrorPassthroughRuleUpsertBulk) AddMaxChannels(v int) *ErrorPassthroughRuleUpsertBulk {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.AddMaxChannels(v)
+	})
+}
+
+// UpdateMaxChannels sets the "max_channels" field to the value that was provided on create.
+func (u *ErrorPassthroughRuleUpsertBulk) UpdateMaxChannels() *ErrorPassthroughRuleUpsertBulk {
+	return u.Update(func(s *ErrorPassthroughRuleUpsert) {
+		s.UpdateMaxChannels()
 	})
 }
 

@@ -21,6 +21,52 @@ func (s *AccountRepoSuite) TestList_DefaultSortByNameAsc() {
 	s.Require().Equal("z-account", accounts[1].Name)
 }
 
+func (s *AccountRepoSuite) TestListWithFilters_EffectiveStatusBeforePagination() {
+	future := time.Now().Add(time.Hour)
+	past := time.Now().Add(-time.Hour)
+	fixtures := []*service.Account{
+		{Name: "z-normal", Status: service.StatusActive, Schedulable: true},
+		{Name: "a-paused", Status: service.StatusActive, Schedulable: false},
+		{Name: "b-limited", Status: service.StatusActive, Schedulable: true, RateLimitResetAt: &future},
+		{Name: "c-expired-limit", Status: service.StatusActive, Schedulable: true, RateLimitResetAt: &past},
+		{Name: "d-error", Status: service.StatusError, Schedulable: true},
+		{Name: "e-temp", Status: service.StatusActive, Schedulable: true, TempUnschedulableUntil: &future},
+		{Name: "f-overloaded", Status: service.StatusActive, Schedulable: true, OverloadUntil: &future},
+		{Name: "g-quota", Status: service.StatusActive, Schedulable: true, Extra: map[string]any{"quota_limit": 10, "quota_used": 10}},
+		{Name: "h-paused-limited", Status: service.StatusActive, Schedulable: false, RateLimitResetAt: &future},
+	}
+	for _, account := range fixtures {
+		paused := !account.Schedulable
+		created := mustCreateAccount(s.T(), s.client, account)
+		// The fixture helper supplies defaults; explicitly retain the paused flag.
+		if paused {
+			s.Require().NoError(s.client.Account.UpdateOneID(created.ID).SetSchedulable(false).Exec(s.ctx))
+		}
+		if account.TempUnschedulableUntil != nil {
+			s.Require().NoError(s.client.Account.UpdateOneID(created.ID).SetTempUnschedulableUntil(*account.TempUnschedulableUntil).Exec(s.ctx))
+		}
+	}
+	want := []string{"c-expired-limit", "z-normal", "f-overloaded", "b-limited", "h-paused-limited", "a-paused", "g-quota", "e-temp", "d-error"}
+	for _, direction := range []string{"asc", "desc"} {
+		var names []string
+		for page := 1; page <= 3; page++ {
+			accounts, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{
+				Page: page, PageSize: 3, SortBy: "status", SortOrder: direction,
+			}, "", "", "", "", 0, "")
+			s.Require().NoError(err)
+			for _, account := range accounts {
+				names = append(names, account.Name)
+			}
+		}
+		if direction == "asc" {
+			s.Require().Equal(want, names)
+		} else {
+			// Equal-status names retain the same deterministic ascending tiebreak.
+			s.Require().Equal([]string{"d-error", "e-temp", "g-quota", "a-paused", "b-limited", "h-paused-limited", "f-overloaded", "c-expired-limit", "z-normal"}, names)
+		}
+	}
+}
+
 func (s *AccountRepoSuite) TestListWithFilters_SortByPriorityDesc() {
 	mustCreateAccount(s.T(), s.client, &service.Account{Name: "low-priority", Priority: 10})
 	mustCreateAccount(s.T(), s.client, &service.Account{Name: "high-priority", Priority: 90})

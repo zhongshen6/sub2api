@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -23,7 +24,20 @@ const openAIRemoteCompactionV2Feature = "remote_compaction_v2"
 func MarkOpenAINativeCompactionV2(c *gin.Context) {
 	if c != nil {
 		c.Set(openAINativeCompactionV2Key, true)
+		if c.Request != nil {
+			c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), openAICompactCapabilityKey{}, true))
+		}
 	}
+}
+
+type openAICompactCapabilityKey struct{}
+
+// Capability filtering is shared by both protocols; compact model mapping is not.
+func requiresOpenAICompactCapability(ctx context.Context, legacy bool) bool {
+	if legacy {
+		return true
+	}
+	return ctx != nil && ctx.Value(openAICompactCapabilityKey{}) == true
 }
 
 // normalizeCompactionTriggerInputOrderValidated 在调用方已确认 body 为合法 JSON 对象时

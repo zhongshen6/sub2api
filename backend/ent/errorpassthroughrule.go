@@ -22,6 +22,10 @@ type ErrorPassthroughRule struct {
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// UpdatedAt holds the value of the "updated_at" field.
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	// RetryNextAccount holds the value of the "retry_next_account" field.
+	RetryNextAccount bool `json:"retry_next_account,omitempty"`
+	// MaxChannels holds the value of the "max_channels" field.
+	MaxChannels int `json:"max_channels,omitempty"`
 	// Name holds the value of the "name" field.
 	Name string `json:"name,omitempty"`
 	// Enabled holds the value of the "enabled" field.
@@ -58,9 +62,9 @@ func (*ErrorPassthroughRule) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case errorpassthroughrule.FieldErrorCodes, errorpassthroughrule.FieldKeywords, errorpassthroughrule.FieldPlatforms:
 			values[i] = new([]byte)
-		case errorpassthroughrule.FieldEnabled, errorpassthroughrule.FieldPassthroughCode, errorpassthroughrule.FieldPassthroughBody, errorpassthroughrule.FieldSkipMonitoring:
+		case errorpassthroughrule.FieldRetryNextAccount, errorpassthroughrule.FieldEnabled, errorpassthroughrule.FieldPassthroughCode, errorpassthroughrule.FieldPassthroughBody, errorpassthroughrule.FieldSkipMonitoring:
 			values[i] = new(sql.NullBool)
-		case errorpassthroughrule.FieldID, errorpassthroughrule.FieldPriority, errorpassthroughrule.FieldResponseCode:
+		case errorpassthroughrule.FieldID, errorpassthroughrule.FieldMaxChannels, errorpassthroughrule.FieldPriority, errorpassthroughrule.FieldResponseCode:
 			values[i] = new(sql.NullInt64)
 		case errorpassthroughrule.FieldName, errorpassthroughrule.FieldMatchMode, errorpassthroughrule.FieldCustomMessage, errorpassthroughrule.FieldDescription:
 			values[i] = new(sql.NullString)
@@ -98,6 +102,18 @@ func (_m *ErrorPassthroughRule) assignValues(columns []string, values []any) err
 				return fmt.Errorf("unexpected type %T for field updated_at", values[i])
 			} else if value.Valid {
 				_m.UpdatedAt = value.Time
+			}
+		case errorpassthroughrule.FieldRetryNextAccount:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field retry_next_account", values[i])
+			} else if value.Valid {
+				_m.RetryNextAccount = value.Bool
+			}
+		case errorpassthroughrule.FieldMaxChannels:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field max_channels", values[i])
+			} else if value.Valid {
+				_m.MaxChannels = int(value.Int64)
 			}
 		case errorpassthroughrule.FieldName:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -227,6 +243,12 @@ func (_m *ErrorPassthroughRule) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("updated_at=")
 	builder.WriteString(_m.UpdatedAt.Format(time.ANSIC))
+	builder.WriteString(", ")
+	builder.WriteString("retry_next_account=")
+	builder.WriteString(fmt.Sprintf("%v", _m.RetryNextAccount))
+	builder.WriteString(", ")
+	builder.WriteString("max_channels=")
+	builder.WriteString(fmt.Sprintf("%v", _m.MaxChannels))
 	builder.WriteString(", ")
 	builder.WriteString("name=")
 	builder.WriteString(_m.Name)

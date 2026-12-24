@@ -407,7 +407,7 @@ func TestSelectAccountWithSchedulerForImages_UnspecifiedSizePrefersHealthyProxyO
 	}
 }
 
-func TestSelectAccountWithSchedulerForImages_StickyAccountUnderSizeRouting(t *testing.T) {
+func TestSelectAccountWithSchedulerForImages_StickyAccountRespectsPriorityUnderSizeRouting(t *testing.T) {
 	for _, mode := range openAIImageSizeSchedulerModes {
 		t.Run(mode.name, func(t *testing.T) {
 			groupID := int64(93005)
@@ -426,7 +426,15 @@ func TestSelectAccountWithSchedulerForImages_StickyAccountUnderSizeRouting(t *te
 
 			selection, err := selectOpenAIImageSizeTestAccount(t, svc, groupID, sessionHash, "")
 			require.NoError(t, err)
-			require.Equal(t, int64(81072), selection.Account.ID, "unspecified size keeps the sticky account")
+			require.Equal(t, int64(81071), selection.Account.ID, "a lower-priority sticky account cannot override current priority")
+
+			// Affinity still works among peers, including unspecified image sizes.
+			accounts[1].Priority = accounts[0].Priority
+			cache.sessionBindings["openai:"+sessionHash] = 81072
+			svc = newOpenAIImageSizeSchedulerTestService(mode, accounts, cache, schedulerTestConcurrencyCache{})
+			selection, err = selectOpenAIImageSizeTestAccount(t, svc, groupID, sessionHash, "")
+			require.NoError(t, err)
+			require.Equal(t, int64(81072), selection.Account.ID, "equal-priority accounts retain useful session affinity")
 
 			cache.sessionBindings["openai:"+sessionHash] = 81072
 			selection, err = selectOpenAIImageSizeTestAccount(t, svc, groupID, sessionHash, "3840x2160")

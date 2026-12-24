@@ -22,6 +22,10 @@ jobs:
       - name: Native forwarding and persistent settings
         working-directory: backend
         run: go test -tags unit ./internal/service -run 'Test(CustomGateway|NativeIntelligence|NativeAccountPrompt|UsageAdjustment|ApplyConfiguredUsageAdjustment|AdjustOpenAIUsage|CompareVersions)' -count=1
+      # Keep configurable failover and priority semantics covered on upstream syncs.
+      - name: Custom routing and effective account status
+        working-directory: backend
+        run: go test -tags unit ./internal/service ./internal/handler ./internal/repository ./internal/model -run 'Test.*(CustomRouting|EffectiveStatusSort|OpenAI.*(Schedul|Sticky|Compact|Failover|Passthrough|Upstream|Streaming|CurrentPriority)|ErrorPassthrough|SelectAccountWithSchedulerForImages)' -count=1
 
   shell:
     runs-on: macos-15

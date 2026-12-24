@@ -35,6 +35,41 @@ func (_u *ErrorPassthroughRuleUpdate) SetUpdatedAt(v time.Time) *ErrorPassthroug
 	return _u
 }
 
+// SetRetryNextAccount sets the "retry_next_account" field.
+func (_u *ErrorPassthroughRuleUpdate) SetRetryNextAccount(v bool) *ErrorPassthroughRuleUpdate {
+	_u.mutation.SetRetryNextAccount(v)
+	return _u
+}
+
+// SetNillableRetryNextAccount sets the "retry_next_account" field if the given value is not nil.
+func (_u *ErrorPassthroughRuleUpdate) SetNillableRetryNextAccount(v *bool) *ErrorPassthroughRuleUpdate {
+	if v != nil {
+		_u.SetRetryNextAccount(*v)
+	}
+	return _u
+}
+
+// SetMaxChannels sets the "max_channels" field.
+func (_u *ErrorPassthroughRuleUpdate) SetMaxChannels(v int) *ErrorPassthroughRuleUpdate {
+	_u.mutation.ResetMaxChannels()
+	_u.mutation.SetMaxChannels(v)
+	return _u
+}
+
+// SetNillableMaxChannels sets the "max_channels" field if the given value is not nil.
+func (_u *ErrorPassthroughRuleUpdate) SetNillableMaxChannels(v *int) *ErrorPassthroughRuleUpdate {
+	if v != nil {
+		_u.SetMaxChannels(*v)
+	}
+	return _u
+}
+
+// AddMaxChannels adds value to the "max_channels" field.
+func (_u *ErrorPassthroughRuleUpdate) AddMaxChannels(v int) *ErrorPassthroughRuleUpdate {
+	_u.mutation.AddMaxChannels(v)
+	return _u
+}
+
 // SetName sets the "name" field.
 func (_u *ErrorPassthroughRuleUpdate) SetName(v string) *ErrorPassthroughRuleUpdate {
 	_u.mutation.SetName(v)
@@ -332,6 +367,15 @@ func (_u *ErrorPassthroughRuleUpdate) sqlSave(ctx context.Context) (_node int, e
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(errorpassthroughrule.FieldUpdatedAt, field.TypeTime, value)
 	}
+	if value, ok := _u.mutation.RetryNextAccount(); ok {
+		_spec.SetField(errorpassthroughrule.FieldRetryNextAccount, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.MaxChannels(); ok {
+		_spec.SetField(errorpassthroughrule.FieldMaxChannels, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedMaxChannels(); ok {
+		_spec.AddField(errorpassthroughrule.FieldMaxChannels, field.TypeInt, value)
+	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(errorpassthroughrule.FieldName, field.TypeString, value)
 	}
@@ -433,6 +477,41 @@ type ErrorPassthroughRuleUpdateOne struct {
 // SetUpdatedAt sets the "updated_at" field.
 func (_u *ErrorPassthroughRuleUpdateOne) SetUpdatedAt(v time.Time) *ErrorPassthroughRuleUpdateOne {
 	_u.mutation.SetUpdatedAt(v)
+	return _u
+}
+
+// SetRetryNextAccount sets the "retry_next_account" field.
+func (_u *ErrorPassthroughRuleUpdateOne) SetRetryNextAccount(v bool) *ErrorPassthroughRuleUpdateOne {
+	_u.mutation.SetRetryNextAccount(v)
+	return _u
+}
+
+// SetNillableRetryNextAccount sets the "retry_next_account" field if the given value is not nil.
+func (_u *ErrorPassthroughRuleUpdateOne) SetNillableRetryNextAccount(v *bool) *ErrorPassthroughRuleUpdateOne {
+	if v != nil {
+		_u.SetRetryNextAccount(*v)
+	}
+	return _u
+}
+
+// SetMaxChannels sets the "max_channels" field.
+func (_u *ErrorPassthroughRuleUpdateOne) SetMaxChannels(v int) *ErrorPassthroughRuleUpdateOne {
+	_u.mutation.ResetMaxChannels()
+	_u.mutation.SetMaxChannels(v)
+	return _u
+}
+
+// SetNillableMaxChannels sets the "max_channels" field if the given value is not nil.
+func (_u *ErrorPassthroughRuleUpdateOne) SetNillableMaxChannels(v *int) *ErrorPassthroughRuleUpdateOne {
+	if v != nil {
+		_u.SetMaxChannels(*v)
+	}
+	return _u
+}
+
+// AddMaxChannels adds value to the "max_channels" field.
+func (_u *ErrorPassthroughRuleUpdateOne) AddMaxChannels(v int) *ErrorPassthroughRuleUpdateOne {
+	_u.mutation.AddMaxChannels(v)
 	return _u
 }
 
@@ -762,6 +841,15 @@ func (_u *ErrorPassthroughRuleUpdateOne) sqlSave(ctx context.Context) (_node *Er
 	}
 	if value, ok := _u.mutation.UpdatedAt(); ok {
 		_spec.SetField(errorpassthroughrule.FieldUpdatedAt, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.RetryNextAccount(); ok {
+		_spec.SetField(errorpassthroughrule.FieldRetryNextAccount, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.MaxChannels(); ok {
+		_spec.SetField(errorpassthroughrule.FieldMaxChannels, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedMaxChannels(); ok {
+		_spec.AddField(errorpassthroughrule.FieldMaxChannels, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(errorpassthroughrule.FieldName, field.TypeString, value)

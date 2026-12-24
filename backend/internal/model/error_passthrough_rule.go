@@ -26,6 +26,9 @@ type ErrorPassthroughRule struct {
 	Description     *string   `json:"description"`      // 规则描述
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
+	// Retry rules skip a channel for this request without disabling its accounts.
+	RetryNextAccount bool `json:"retry_next_account"`
+	MaxChannels      int  `json:"max_channels"`
 }
 
 // MatchModeAny 表示任一条件匹配即可
@@ -57,6 +60,12 @@ func AllPlatforms() []string {
 
 // Validate 验证规则配置的有效性
 func (r *ErrorPassthroughRule) Validate() error {
+	if r.MaxChannels == 0 {
+		r.MaxChannels = 3
+	}
+	if r.RetryNextAccount && (r.MaxChannels < 2 || r.MaxChannels > 10) {
+		return &ValidationError{Field: "max_channels", Message: "max_channels must be between 2 and 10"}
+	}
 	if r.Name == "" {
 		return &ValidationError{Field: "name", Message: "name is required"}
 	}

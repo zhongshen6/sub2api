@@ -9,6 +9,9 @@ import { apiClient } from '../client'
  * Error passthrough rule interface
  */
 export interface ErrorPassthroughRule {
+	// Optional for snapshots produced before retry policies were introduced.
+	retry_next_account?: boolean
+	max_channels?: number
   id: number
   name: string
   enabled: boolean
@@ -31,6 +34,8 @@ export interface ErrorPassthroughRule {
  * Create rule request
  */
 export interface CreateRuleRequest {
+	retry_next_account?: boolean
+	max_channels?: number
   name: string
   enabled?: boolean
   priority?: number
@@ -50,6 +55,8 @@ export interface CreateRuleRequest {
  * Update rule request
  */
 export interface UpdateRuleRequest {
+	retry_next_account?: boolean
+	max_channels?: number
   name?: string
   enabled?: boolean
   priority?: number

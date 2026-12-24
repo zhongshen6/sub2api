@@ -489,6 +489,19 @@ func (s *defaultOpenAIAccountScheduler) Select(
 		}
 		if escapedSticky {
 			req.PreserveStickyBinding = true
+			// A health escape must not immediately reselect the same priority leader.
+			escapedID := req.StickyAccountID
+			if escapedID <= 0 {
+				escapedID, _ = s.service.getStickySessionAccountID(ctx, req.GroupID, req.SessionHash)
+			}
+			if escapedID > 0 {
+				excluded := make(map[int64]struct{}, len(req.ExcludedIDs)+1)
+				for id := range req.ExcludedIDs {
+					excluded[id] = struct{}{}
+				}
+				excluded[escapedID] = struct{}{}
+				req.ExcludedIDs = excluded
+			}
 		}
 	}
 
@@ -592,6 +605,10 @@ func (s *defaultOpenAIAccountScheduler) selectBySessionHash(
 		return nil, false, nil
 	}
 	escapeCfg := s.service.openAIStickyEscapeConfig()
+	if s.service.openAIStickyHasHigherPriorityCandidate(ctx, account, req) {
+		clearBinding()
+		return nil, false, nil
+	}
 	if reason, errorRate, ttft, shouldEscape := s.shouldEscapeStickyAccount(accountID, escapeCfg); shouldEscape && !req.DisableStickyEscape {
 		slog.Info("sticky_escape_triggered",
 			"account_id", accountID,
@@ -1065,7 +1082,7 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 	req OpenAIAccountScheduleRequest,
 	plan openAIAccountLoadPlan,
 ) []openAIAccountCandidateScore {
-	buildSelectionOrder := func(pool []openAIAccountCandidateScore) []openAIAccountCandidateScore {
+	buildPrioritySelectionOrder := func(pool []openAIAccountCandidateScore) []openAIAccountCandidateScore {
 		if len(pool) == 0 || plan.topK <= 0 {
 			return nil
 		}
@@ -1113,6 +1130,25 @@ func (s *defaultOpenAIAccountScheduler) buildOpenAISelectionOrder(
 			return isOpenAIAccountCandidateBetter(overflow[i], overflow[j])
 		})
 		return append(primary, overflow...)
+	}
+
+	// Priority tiers are strict; weighted scoring and affinity only order peers.
+	buildSelectionOrder := func(pool []openAIAccountCandidateScore) []openAIAccountCandidateScore {
+		byPriority := make(map[int][]openAIAccountCandidateScore)
+		priorities := make([]int, 0)
+		for _, candidate := range pool {
+			priority := openAIAccountSchedulingPriority(candidate.account)
+			if _, exists := byPriority[priority]; !exists {
+				priorities = append(priorities, priority)
+			}
+			byPriority[priority] = append(byPriority[priority], candidate)
+		}
+		sort.Ints(priorities)
+		ordered := make([]openAIAccountCandidateScore, 0, len(pool))
+		for _, priority := range priorities {
+			ordered = append(ordered, buildPrioritySelectionOrder(byPriority[priority])...)
+		}
+		return ordered
 	}
 
 	if req.RequireCompact {
@@ -1810,6 +1846,12 @@ func (s *defaultOpenAIAccountScheduler) isAccountRequestCompatible(ctx context.C
 func (s *defaultOpenAIAccountScheduler) isAccountRequestCompatibleReason(ctx context.Context, account *Account, req OpenAIAccountScheduleRequest) (bool, string) {
 	if account == nil {
 		return false, "account_nil"
+	}
+	if !req.RequireCompact && requiresOpenAICompactCapability(ctx, false) && openAICompactSupportTier(account) == 0 {
+		return false, "compact_unsupported"
+	}
+	if configuredChannelRetryExcluded(ctx, account) {
+		return false, "retry_channel_excluded"
 	}
 	if source, ok := CompositeRouteSourceFromContext(ctx); ok && source == CompositeRouteSourceAccount {
 		if publicModel, modelOK := RequestedPublicModelFromContext(ctx); modelOK && !CompositeAccountMeetsClaimTier(ctx, account, publicModel) {

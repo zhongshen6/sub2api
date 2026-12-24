@@ -38,6 +38,17 @@ async function openRules() {
 const descriptionInput = 'input[placeholder="admin.errorPassthrough.form.descriptionPlaceholder"]'
 
 describe('error passthrough rule description', () => {
+  it('saves a configurable channel retry policy in the existing editor', async () => {
+    const wrapper = await openRules()
+    await wrapper.get('button[title="common.edit"]').trigger('click')
+    const label = wrapper.findAll('label').find(item => item.text().includes('admin.errorPassthrough.form.retryNextAccount'))!
+    await label.get('input').setValue(true)
+    await wrapper.get('input[max="10"]').setValue(3)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.update.mock.calls[0][1]).toMatchObject({ retry_next_account: true, max_channels: 3 })
+  })
+
   it('sends an empty description when the existing one is cleared on edit', async () => {
     const wrapper = await openRules()
     await wrapper.get('button[title="common.edit"]').trigger('click')

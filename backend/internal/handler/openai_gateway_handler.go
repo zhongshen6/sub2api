@@ -1236,7 +1236,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 						)
 						continue
 					}
-					if switchCount >= maxAccountSwitches {
+					if switchCount >= maxAccountSwitches && failoverErr.Reason != service.ConfiguredUpstreamRetryReason {
 						h.handleFailoverExhausted(c, lastFailoverErr, streamStarted)
 						return
 					}
@@ -1899,7 +1899,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 					h.gatewayService.RecordOpenAIAccountSwitch()
 					failedAccountIDs[account.ID] = struct{}{}
 					lastFailoverErr = failoverErr
-					if switchCount >= maxAccountSwitches {
+					if switchCount >= maxAccountSwitches && failoverErr.Reason != service.ConfiguredUpstreamRetryReason {
 						h.handleAnthropicFailoverExhausted(c, failoverErr, streamStarted)
 						return
 					}

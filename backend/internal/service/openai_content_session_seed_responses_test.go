@@ -66,7 +66,7 @@ func TestDeriveOpenAIContentSessionSeed_ResponsesLeadingPrefix(t *testing.T) {
 	})
 }
 
-func TestOpenAIGatewayService_ResponsesToolLoopKeepsStickyAccount(t *testing.T) {
+func TestOpenAIGatewayService_ResponsesToolLoopRespectsCurrentPriority(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	first := []byte(`{"model":"gpt-5.4","input":[{"role":"system","content":"Be helpful."},{"role":"user","content":"Look up the weather"}]}`)
 	continued := []byte(`{"model":"gpt-5.4","input":[{"role":"system","content":"Be helpful."},{"role":"user","content":"Look up the weather"},{"type":"function_call","call_id":"call_1","name":"lookup","arguments":"{}"},{"type":"function_call_output","call_id":"call_1","output":"Sunny"},{"role":"developer","content":"Answer using the tool result."},{"role":"user","content":"And tomorrow?"}]}`)
@@ -110,8 +110,8 @@ func TestOpenAIGatewayService_ResponsesToolLoopKeepsStickyAccount(t *testing.T) 
 				if selection.ReleaseFunc != nil {
 					defer selection.ReleaseFunc()
 				}
-				require.Equal(t, int64(1), selection.Account.ID, "a reminder must not lose a healthy existing binding to the higher-priority account")
-				require.True(t, decision.StickySessionHit)
+				require.Equal(t, int64(2), selection.Account.ID, "complete tool history may move to the higher-priority account")
+				require.False(t, decision.StickySessionHit)
 			})
 		}
 	}

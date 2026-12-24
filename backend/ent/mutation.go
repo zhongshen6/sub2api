@@ -20758,33 +20758,36 @@ func (m *CompositeModelRouteMutation) ResetEdge(name string) error {
 // ErrorPassthroughRuleMutation represents an operation that mutates the ErrorPassthroughRule nodes in the graph.
 type ErrorPassthroughRuleMutation struct {
 	config
-	op                Op
-	typ               string
-	id                *int64
-	created_at        *time.Time
-	updated_at        *time.Time
-	name              *string
-	enabled           *bool
-	priority          *int
-	addpriority       *int
-	error_codes       *[]int
-	appenderror_codes []int
-	keywords          *[]string
-	appendkeywords    []string
-	match_mode        *string
-	platforms         *[]string
-	appendplatforms   []string
-	passthrough_code  *bool
-	response_code     *int
-	addresponse_code  *int
-	passthrough_body  *bool
-	custom_message    *string
-	skip_monitoring   *bool
-	description       *string
-	clearedFields     map[string]struct{}
-	done              bool
-	oldValue          func(context.Context) (*ErrorPassthroughRule, error)
-	predicates        []predicate.ErrorPassthroughRule
+	op                 Op
+	typ                string
+	id                 *int64
+	created_at         *time.Time
+	updated_at         *time.Time
+	retry_next_account *bool
+	max_channels       *int
+	addmax_channels    *int
+	name               *string
+	enabled            *bool
+	priority           *int
+	addpriority        *int
+	error_codes        *[]int
+	appenderror_codes  []int
+	keywords           *[]string
+	appendkeywords     []string
+	match_mode         *string
+	platforms          *[]string
+	appendplatforms    []string
+	passthrough_code   *bool
+	response_code      *int
+	addresponse_code   *int
+	passthrough_body   *bool
+	custom_message     *string
+	skip_monitoring    *bool
+	description        *string
+	clearedFields      map[string]struct{}
+	done               bool
+	oldValue           func(context.Context) (*ErrorPassthroughRule, error)
+	predicates         []predicate.ErrorPassthroughRule
 }
 
 var _ ent.Mutation = (*ErrorPassthroughRuleMutation)(nil)
@@ -20955,6 +20958,98 @@ func (m *ErrorPassthroughRuleMutation) OldUpdatedAt(ctx context.Context) (v time
 // ResetUpdatedAt resets all changes to the "updated_at" field.
 func (m *ErrorPassthroughRuleMutation) ResetUpdatedAt() {
 	m.updated_at = nil
+}
+
+// SetRetryNextAccount sets the "retry_next_account" field.
+func (m *ErrorPassthroughRuleMutation) SetRetryNextAccount(b bool) {
+	m.retry_next_account = &b
+}
+
+// RetryNextAccount returns the value of the "retry_next_account" field in the mutation.
+func (m *ErrorPassthroughRuleMutation) RetryNextAccount() (r bool, exists bool) {
+	v := m.retry_next_account
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRetryNextAccount returns the old "retry_next_account" field's value of the ErrorPassthroughRule entity.
+// If the ErrorPassthroughRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorPassthroughRuleMutation) OldRetryNextAccount(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRetryNextAccount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRetryNextAccount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRetryNextAccount: %w", err)
+	}
+	return oldValue.RetryNextAccount, nil
+}
+
+// ResetRetryNextAccount resets all changes to the "retry_next_account" field.
+func (m *ErrorPassthroughRuleMutation) ResetRetryNextAccount() {
+	m.retry_next_account = nil
+}
+
+// SetMaxChannels sets the "max_channels" field.
+func (m *ErrorPassthroughRuleMutation) SetMaxChannels(i int) {
+	m.max_channels = &i
+	m.addmax_channels = nil
+}
+
+// MaxChannels returns the value of the "max_channels" field in the mutation.
+func (m *ErrorPassthroughRuleMutation) MaxChannels() (r int, exists bool) {
+	v := m.max_channels
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMaxChannels returns the old "max_channels" field's value of the ErrorPassthroughRule entity.
+// If the ErrorPassthroughRule object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ErrorPassthroughRuleMutation) OldMaxChannels(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMaxChannels is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMaxChannels requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMaxChannels: %w", err)
+	}
+	return oldValue.MaxChannels, nil
+}
+
+// AddMaxChannels adds i to the "max_channels" field.
+func (m *ErrorPassthroughRuleMutation) AddMaxChannels(i int) {
+	if m.addmax_channels != nil {
+		*m.addmax_channels += i
+	} else {
+		m.addmax_channels = &i
+	}
+}
+
+// AddedMaxChannels returns the value that was added to the "max_channels" field in this mutation.
+func (m *ErrorPassthroughRuleMutation) AddedMaxChannels() (r int, exists bool) {
+	v := m.addmax_channels
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetMaxChannels resets all changes to the "max_channels" field.
+func (m *ErrorPassthroughRuleMutation) ResetMaxChannels() {
+	m.max_channels = nil
+	m.addmax_channels = nil
 }
 
 // SetName sets the "name" field.
@@ -21626,12 +21721,18 @@ func (m *ErrorPassthroughRuleMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ErrorPassthroughRuleMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 17)
 	if m.created_at != nil {
 		fields = append(fields, errorpassthroughrule.FieldCreatedAt)
 	}
 	if m.updated_at != nil {
 		fields = append(fields, errorpassthroughrule.FieldUpdatedAt)
+	}
+	if m.retry_next_account != nil {
+		fields = append(fields, errorpassthroughrule.FieldRetryNextAccount)
+	}
+	if m.max_channels != nil {
+		fields = append(fields, errorpassthroughrule.FieldMaxChannels)
 	}
 	if m.name != nil {
 		fields = append(fields, errorpassthroughrule.FieldName)
@@ -21684,6 +21785,10 @@ func (m *ErrorPassthroughRuleMutation) Field(name string) (ent.Value, bool) {
 		return m.CreatedAt()
 	case errorpassthroughrule.FieldUpdatedAt:
 		return m.UpdatedAt()
+	case errorpassthroughrule.FieldRetryNextAccount:
+		return m.RetryNextAccount()
+	case errorpassthroughrule.FieldMaxChannels:
+		return m.MaxChannels()
 	case errorpassthroughrule.FieldName:
 		return m.Name()
 	case errorpassthroughrule.FieldEnabled:
@@ -21723,6 +21828,10 @@ func (m *ErrorPassthroughRuleMutation) OldField(ctx context.Context, name string
 		return m.OldCreatedAt(ctx)
 	case errorpassthroughrule.FieldUpdatedAt:
 		return m.OldUpdatedAt(ctx)
+	case errorpassthroughrule.FieldRetryNextAccount:
+		return m.OldRetryNextAccount(ctx)
+	case errorpassthroughrule.FieldMaxChannels:
+		return m.OldMaxChannels(ctx)
 	case errorpassthroughrule.FieldName:
 		return m.OldName(ctx)
 	case errorpassthroughrule.FieldEnabled:
@@ -21771,6 +21880,20 @@ func (m *ErrorPassthroughRuleMutation) SetField(name string, value ent.Value) er
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetUpdatedAt(v)
+		return nil
+	case errorpassthroughrule.FieldRetryNextAccount:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRetryNextAccount(v)
+		return nil
+	case errorpassthroughrule.FieldMaxChannels:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMaxChannels(v)
 		return nil
 	case errorpassthroughrule.FieldName:
 		v, ok := value.(string)
@@ -21871,6 +21994,9 @@ func (m *ErrorPassthroughRuleMutation) SetField(name string, value ent.Value) er
 // this mutation.
 func (m *ErrorPassthroughRuleMutation) AddedFields() []string {
 	var fields []string
+	if m.addmax_channels != nil {
+		fields = append(fields, errorpassthroughrule.FieldMaxChannels)
+	}
 	if m.addpriority != nil {
 		fields = append(fields, errorpassthroughrule.FieldPriority)
 	}
@@ -21885,6 +22011,8 @@ func (m *ErrorPassthroughRuleMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *ErrorPassthroughRuleMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case errorpassthroughrule.FieldMaxChannels:
+		return m.AddedMaxChannels()
 	case errorpassthroughrule.FieldPriority:
 		return m.AddedPriority()
 	case errorpassthroughrule.FieldResponseCode:
@@ -21898,6 +22026,13 @@ func (m *ErrorPassthroughRuleMutation) AddedField(name string) (ent.Value, bool)
 // type.
 func (m *ErrorPassthroughRuleMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case errorpassthroughrule.FieldMaxChannels:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddMaxChannels(v)
+		return nil
 	case errorpassthroughrule.FieldPriority:
 		v, ok := value.(int)
 		if !ok {
@@ -21983,6 +22118,12 @@ func (m *ErrorPassthroughRuleMutation) ResetField(name string) error {
 		return nil
 	case errorpassthroughrule.FieldUpdatedAt:
 		m.ResetUpdatedAt()
+		return nil
+	case errorpassthroughrule.FieldRetryNextAccount:
+		m.ResetRetryNextAccount()
+		return nil
+	case errorpassthroughrule.FieldMaxChannels:
+		m.ResetMaxChannels()
 		return nil
 	case errorpassthroughrule.FieldName:
 		m.ResetName()
