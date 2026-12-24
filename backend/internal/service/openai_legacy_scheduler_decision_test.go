@@ -67,11 +67,11 @@ func TestLegacySchedulerDecision_StickySessionLayer(t *testing.T) {
 			require.NotNil(t, selection)
 			require.NotNil(t, selection.Account)
 			releaseLegacySchedulerDecisionSelection(selection)
-			require.Equal(t, int64(38102), selection.Account.ID, "sticky binding must win over priority order")
-			require.Equal(t, openAIAccountScheduleLayerSessionSticky, decision.Layer)
-			require.True(t, decision.StickySessionHit)
+			require.Equal(t, int64(38101), selection.Account.ID, "higher priority must win over a lower-priority sticky binding")
+			require.Equal(t, openAIAccountScheduleLayerLoadBalance, decision.Layer)
+			require.False(t, decision.StickySessionHit)
 			require.False(t, decision.StickyPreviousHit)
-			require.Equal(t, int64(38102), decision.SelectedAccountID)
+			require.Equal(t, int64(38101), decision.SelectedAccountID)
 			require.Equal(t, AccountTypeAPIKey, decision.SelectedAccountType)
 
 			selection, decision, err = svc.SelectAccountWithSchedulerForCapability(
@@ -128,7 +128,7 @@ func TestLegacySchedulerDecision_WebSocketProbePreservesHTTPBinding(t *testing.T
 				require.Error(t, err)
 				http, err := selectFor(OpenAIUpstreamTransportHTTPSSE)
 				require.NoError(t, err)
-				require.Equal(t, accounts[1].ID, http.Account.ID)
+				require.Equal(t, accounts[0].ID, http.Account.ID)
 			}
 
 			// A successful WS selection must still establish a new binding.
@@ -195,9 +195,8 @@ func TestLegacySchedulerDecision_WebSocketDisabledDuringSlotAcquisition(t *testi
 			if tc.acquired {
 				require.Contains(t, released, candidate.ID)
 			}
-			bound, err := svc.getStickySessionAccountID(ctx, &groupID, session)
-			require.NoError(t, err)
-			require.Equal(t, sticky.ID, bound)
+			_, err = svc.getStickySessionAccountID(ctx, &groupID, session)
+			require.Error(t, err, "priority escape clears the lower-priority sticky binding")
 		})
 	}
 }
