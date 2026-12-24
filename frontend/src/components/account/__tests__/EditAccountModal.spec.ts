@@ -1727,6 +1727,50 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_responses_supported).toBe(true)
   })
 
+  it.each(['anthropic', 'deepseek'])('persists image stripping for %s Anthropic forwarding', async (platform) => {
+    const account = buildAccount()
+    account.platform = platform
+    account.credentials.api_protocol = 'anthropic'
+    account.credentials.base_url = 'https://relay.example'
+    account.extra = { keep_me: true }
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+    const wrapper = mountModal(account)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('admin.accounts.openai.anthropicImageToolTitle')
+    expect(wrapper.find('[data-testid="codex-image-tool-enabled"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="codex-image-tool-disabled"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="codex-image-tool-block"]').trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra).toMatchObject({
+      keep_me: true, codex_image_generation_explicit_tool_policy: 'strip'
+    })
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra).not.toHaveProperty('codex_image_generation_bridge')
+  })
+
+  it('loads and clears the Anthropic image policy including its nested fallback', async () => {
+    const account = buildAccount()
+    account.platform = 'anthropic'
+    account.extra = {
+      codex_image_generation_explicit_tool_policy: 'strip',
+      anthropic: { codex_image_generation_explicit_tool_policy: 'strip', keep_me: true }
+    }
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+    const wrapper = mountModal(account)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="codex-image-tool-block"]').classes()).toContain('border-rose-300')
+    await wrapper.get('[data-testid="codex-image-tool-inherit"]').trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    const extra = updateAccountMock.mock.calls[0]?.[1]?.extra
+    expect(extra).not.toHaveProperty('codex_image_generation_explicit_tool_policy')
+    expect(extra.anthropic).toEqual({ keep_me: true })
+  })
+
   it('submits Codex image tool force-inject mode as bridge override', async () => {
     const account = buildAccount()
     account.extra = {

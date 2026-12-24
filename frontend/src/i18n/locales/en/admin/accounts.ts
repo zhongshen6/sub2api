@@ -761,6 +761,10 @@ export default {
         codexFingerprintSession: 'Device + Session',
         codexFingerprintFull: 'Full convergence',
         codexImageTool: 'Codex image bridge policy',
+        anthropicImageToolTitle: 'Client image tools',
+        anthropicImageToolDesc: 'Choose whether to strip client image tools before converting Responses to Anthropic. Regular tools, tool search, and image inputs in messages are preserved.',
+        anthropicImageToolAllow: 'Keep client image tools',
+        anthropicImageToolAllowDesc: 'Preserve client declarations as before. Use only when the upstream can handle these tools.',
         codexImageToolDesc:
           'Controls the hosted image_generation bridge and client-declared image tools on Codex /responses text requests. Hosted auto-injection applies only to non-Responses Lite requests. Account policy takes precedence over channel and global settings; standalone image-generation endpoints are unaffected.',
         codexImageToolInherit: 'Follow channel',

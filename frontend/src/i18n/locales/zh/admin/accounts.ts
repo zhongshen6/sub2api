@@ -881,6 +881,10 @@ export default {
         codexFingerprintSession: '设备+会话',
         codexFingerprintFull: '完全收敛',
         codexImageTool: 'Codex 图片桥接策略',
+        anthropicImageToolTitle: '客户端图片工具',
+        anthropicImageToolDesc: '控制 Responses 请求转换为 Anthropic 协议时是否移除客户端图片工具。移除后保留普通工具和工具搜索，不影响消息中的图片输入。',
+        anthropicImageToolAllow: '保留客户端图片工具',
+        anthropicImageToolAllowDesc: '保持原有行为，保留客户端声明。只有上游能够处理这些工具时才使用。',
         codexImageToolDesc:
           '统一控制 Codex /responses 文本请求的 hosted image_generation 桥接和客户端图片工具声明。hosted 工具自动注入仅适用于非 Responses Lite 请求；账号级策略优先于渠道和全局配置，不影响独立图片生成接口。',
         codexImageToolInherit: '跟随渠道',

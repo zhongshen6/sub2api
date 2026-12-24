@@ -49,7 +49,7 @@ func (s *GatewayService) ForwardAsResponses(
 	}
 
 	// 1. Lower Codex client-side tools to function tools understood by Anthropic.
-	adaptedBody, clientToolMapping, err := adaptResponsesClientToolsForAnthropic(body)
+	adaptedBody, clientToolMapping, err := adaptResponsesClientToolsForAnthropic(body, account)
 	if err != nil {
 		return nil, fmt.Errorf("adapt responses client tools: %w", err)
 	}
@@ -290,12 +290,18 @@ func (s *GatewayService) ForwardAsResponses(
 	return result, handleErr
 }
 
-func adaptResponsesClientToolsForAnthropic(body []byte) ([]byte, apicompat.ResponsesClientToolMapping, error) {
+func adaptResponsesClientToolsForAnthropic(body []byte, account *Account) ([]byte, apicompat.ResponsesClientToolMapping, error) {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	var requestBody map[string]any
 	if err := decoder.Decode(&requestBody); err != nil {
 		return body, apicompat.ResponsesClientToolMapping{}, err
+	}
+	// Reuse the OpenAI account policy before lowering tools or tool_choice.
+	// This covers both hosted declarations and Lite additional_tools carriers.
+	imagesStripped := false
+	if account.CodexImageGenerationExplicitToolPolicy() == codexImageGenerationExplicitToolPolicyStrip {
+		imagesStripped = stripOpenAIImageGenerationTools(requestBody)
 	}
 	additionalToolsChanged, err := liftResponsesAdditionalTools(requestBody)
 	if err != nil {
@@ -306,7 +312,7 @@ func adaptResponsesClientToolsForAnthropic(body []byte) ([]byte, apicompat.Respo
 	if err != nil {
 		return body, apicompat.ResponsesClientToolMapping{}, err
 	}
-	changed = changed || additionalToolsChanged
+	changed = changed || additionalToolsChanged || imagesStripped
 	if !changed {
 		return body, mapping, nil
 	}

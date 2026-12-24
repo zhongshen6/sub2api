@@ -28,7 +28,7 @@ func TestAdaptResponsesClientToolsForAnthropic_FlattensNamespace(t *testing.T) {
 		"tools":[{"type":"namespace","name":"codex_app","tools":[{"type":"function","name":"read_thread","description":"Read a task","parameters":{"type":"object","properties":{}}}]}]
 	}`)
 
-	adapted, mapping, err := adaptResponsesClientToolsForAnthropic(body)
+	adapted, mapping, err := adaptResponsesClientToolsForAnthropic(body, nil)
 	require.NoError(t, err)
 	require.Equal(t, apicompat.ResponsesNamespaceName{Namespace: "codex_app", Name: "read_thread"}, mapping.NamespaceTools["codex_app__read_thread"])
 
@@ -60,7 +60,7 @@ func TestAdaptResponsesClientToolsForAnthropic_LiftsAdditionalTools(t *testing.T
 		]
 	}`)
 
-	adapted, mapping, err := adaptResponsesClientToolsForAnthropic(body)
+	adapted, mapping, err := adaptResponsesClientToolsForAnthropic(body, nil)
 	require.NoError(t, err)
 	require.True(t, mapping.CustomTools["exec"])
 	require.Equal(t, apicompat.ResponsesNamespaceName{Namespace: "codex_app", Name: "read_thread"}, mapping.NamespaceTools["codex_app__read_thread"])
@@ -96,7 +96,7 @@ func TestAdaptResponsesClientToolsForAnthropic_FlattensRootUnionSchema(t *testin
 		}]}]
 	}`)
 
-	adapted, _, err := adaptResponsesClientToolsForAnthropic(body)
+	adapted, _, err := adaptResponsesClientToolsForAnthropic(body, nil)
 	require.NoError(t, err)
 
 	var responsesReq apicompat.ResponsesRequest

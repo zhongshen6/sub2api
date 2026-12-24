@@ -92,17 +92,20 @@ func (a *Account) CodexImageGenerationBridgeOverride() *bool {
 }
 
 // CodexImageGenerationExplicitToolPolicy returns the account-level policy for
-// client-provided Codex /responses image_generation tools. Unknown or unset
-// values default to allow to preserve existing behavior.
+// client-provided /responses image tools, including Anthropic conversion paths.
+// Unknown or unset values default to allow to preserve existing behavior.
 func (a *Account) CodexImageGenerationExplicitToolPolicy() string {
-	if a == nil || a.Platform != PlatformOpenAI || a.Extra == nil {
+	if a == nil || a.Extra == nil {
+		return codexImageGenerationExplicitToolPolicyAllow
+	}
+	if a.Platform != PlatformOpenAI && a.Platform != PlatformAnthropic && !a.IsAnthropicProtocol() && !a.IsAdaptiveAPIProtocol() {
 		return codexImageGenerationExplicitToolPolicyAllow
 	}
 	if policy, ok := stringOverrideFromMap(a.Extra, featureKeyCodexImageGenerationExplicitToolPolicy); ok {
 		return normalizeCodexImageGenerationExplicitToolPolicy(policy)
 	}
-	openaiConfig, _ := a.Extra[PlatformOpenAI].(map[string]any)
-	if policy, ok := stringOverrideFromMap(openaiConfig, featureKeyCodexImageGenerationExplicitToolPolicy); ok {
+	platformConfig, _ := a.Extra[a.Platform].(map[string]any)
+	if policy, ok := stringOverrideFromMap(platformConfig, featureKeyCodexImageGenerationExplicitToolPolicy); ok {
 		return normalizeCodexImageGenerationExplicitToolPolicy(policy)
 	}
 	return codexImageGenerationExplicitToolPolicyAllow

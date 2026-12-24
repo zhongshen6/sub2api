@@ -2118,9 +2118,9 @@
         </div>
       </div>
 
-      <!-- OpenAI Codex hosted image_generation bridge policy -->
+      <!-- Shared Responses image-tool policy; reuse the same account controls. -->
       <div
-        v-if="account?.platform === 'openai' && (account?.type === 'oauth' || account?.type === 'setup-token' || account?.type === 'apikey')"
+        v-if="showCodexImageToolPolicy"
         class="border-t border-gray-200 pt-4 dark:border-dark-600"
       >
         <div class="overflow-hidden rounded-lg border border-sky-100 bg-sky-50/60 shadow-sm dark:border-sky-900/50 dark:bg-sky-950/20">
@@ -2130,7 +2130,7 @@
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                <label class="input-label mb-0">{{ t('admin.accounts.openai.codexImageTool') }}</label>
+                <label class="input-label mb-0">{{ t(hasAnthropicImageToolPolicy ? 'admin.accounts.openai.anthropicImageToolTitle' : 'admin.accounts.openai.codexImageTool') }}</label>
                 <span
                   class="rounded-full px-2 py-0.5 text-[11px] font-medium"
                   :class="codexImageToolBadgeClass"
@@ -2139,14 +2139,14 @@
                 </span>
               </div>
               <p class="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
-                {{ t('admin.accounts.openai.codexImageToolDesc') }}
+                {{ t(hasAnthropicImageToolPolicy ? 'admin.accounts.openai.anthropicImageToolDesc' : 'admin.accounts.openai.codexImageToolDesc') }}
               </p>
             </div>
           </div>
           <div class="border-t border-sky-100 bg-white/70 p-2 dark:border-sky-900/50 dark:bg-dark-800/70">
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
-                v-for="option in codexImageToolOptions"
+                v-for="option in visibleCodexImageToolOptions"
                 :key="option.value"
                 type="button"
                 :data-testid="`codex-image-tool-${option.value}`"
@@ -4418,6 +4418,14 @@ type CodexFingerprintMode = 'off' | 'device' | 'session' | 'full'
 const codexFingerprintMode = ref<CodexFingerprintMode>('off')
 type CodexImageToolMode = 'inherit' | 'enabled' | 'disabled' | 'block'
 const codexImageToolMode = ref<CodexImageToolMode>('inherit')
+const hasAnthropicImageToolPolicy = computed(() =>
+  props.account?.platform === 'anthropic' ||
+  (isCNApiKeyAccount.value && ['anthropic', 'adaptive'].includes(editApiProtocol.value))
+)
+const showCodexImageToolPolicy = computed(() =>
+  hasAnthropicImageToolPolicy.value ||
+  (props.account?.platform === 'openai' && ['oauth', 'setup-token', 'apikey'].includes(props.account.type))
+)
 type CodexVideoReadBridgeMode = 'inherit' | 'enabled' | 'disabled'
 const codexVideoReadBridgeMode = ref<CodexVideoReadBridgeMode>('inherit')
 type AnthropicAPIKeyAuthScheme = 'x_api_key' | 'authorization_bearer'
@@ -4489,8 +4497,8 @@ const codexImageToolOptions = computed<Array<{
 }>>(() => [
   {
     value: 'inherit',
-    label: t('admin.accounts.openai.codexImageToolInherit'),
-    description: t('admin.accounts.openai.codexImageToolInheritDesc'),
+    label: t(hasAnthropicImageToolPolicy.value ? 'admin.accounts.openai.anthropicImageToolAllow' : 'admin.accounts.openai.codexImageToolInherit'),
+    description: t(hasAnthropicImageToolPolicy.value ? 'admin.accounts.openai.anthropicImageToolAllowDesc' : 'admin.accounts.openai.codexImageToolInheritDesc'),
     selectedCardClass: 'border-sky-300 bg-sky-50 text-sky-900 shadow-sm ring-1 ring-sky-200 dark:border-sky-700 dark:bg-sky-900/25 dark:text-sky-100 dark:ring-sky-800',
     selectedDotClass: 'border-sky-500 bg-sky-500 text-white'
   },
@@ -4516,6 +4524,10 @@ const codexImageToolOptions = computed<Array<{
     selectedDotClass: 'border-rose-500 bg-rose-500 text-white'
   }
 ])
+// Anthropic can retain or strip client declarations, but cannot inject OpenAI hosted tools.
+const visibleCodexImageToolOptions = computed(() => hasAnthropicImageToolPolicy.value
+  ? codexImageToolOptions.value.filter(option => option.value === 'inherit' || option.value === 'block')
+  : codexImageToolOptions.value)
 const codexImageToolBadgeLabel = computed(() => {
   switch (codexImageToolMode.value) {
     case 'enabled':
@@ -4525,7 +4537,7 @@ const codexImageToolBadgeLabel = computed(() => {
     case 'block':
       return t('admin.accounts.openai.codexImageToolBadgeBlock')
     default:
-      return t('admin.accounts.openai.codexImageToolBadgeInherit')
+      return t(hasAnthropicImageToolPolicy.value ? 'admin.accounts.openai.anthropicImageToolAllow' : 'admin.accounts.openai.codexImageToolBadgeInherit')
   }
 })
 const codexImageToolBadgeClass = computed(() => {
@@ -5016,6 +5028,19 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   anthropicPassthroughEnabled.value = false
   anthropicAPIKeyAuthScheme.value = 'x_api_key'
   webSearchEmulationMode.value = 'default'
+  // Hydrate from the new account; protocol form fields may still describe the previous one.
+  if (newAccount.platform === 'openai' || newAccount.platform === 'anthropic' ||
+      (newAccount.type === 'apikey' && isMultiProtocolApiKeyPlatform(newAccount.platform))) {
+    const nestedExtra = extra?.[newAccount.platform] as Record<string, unknown> | undefined
+    const policy = extra?.codex_image_generation_explicit_tool_policy ?? nestedExtra?.codex_image_generation_explicit_tool_policy
+    if (policy === 'strip') {
+      codexImageToolMode.value = 'block'
+    } else if (newAccount.platform === 'openai') {
+      const bridge = extra?.codex_image_generation_bridge ?? extra?.codex_image_generation_bridge_enabled
+      if (bridge === true) codexImageToolMode.value = 'enabled'
+      if (bridge === false) codexImageToolMode.value = 'disabled'
+    }
+  }
   if (newAccount.platform === 'openai' && (newAccount.type === 'oauth' || newAccount.type === 'setup-token' || newAccount.type === 'apikey')) {
     openaiPassthroughEnabled.value = extra?.openai_passthrough === true || extra?.openai_oauth_passthrough === true
     openaiPassthroughModelFilterEnabled.value = extra?.openai_passthrough_model_filter === true
@@ -5036,16 +5061,6 @@ const syncFormFromAccount = (newAccount: Account | null) => {
       if (!openAITextGenerationCapabilityEnabled.value) {
         openAIResponsesMode.value = 'auto'
       }
-    }
-    const codexImageGenerationBridgeValue = typeof extra?.codex_image_generation_bridge === 'boolean'
-      ? extra.codex_image_generation_bridge
-      : extra?.codex_image_generation_bridge_enabled
-    if (extra?.codex_image_generation_explicit_tool_policy === 'strip') {
-      codexImageToolMode.value = 'block'
-    } else if (codexImageGenerationBridgeValue === true) {
-      codexImageToolMode.value = 'enabled'
-    } else if (codexImageGenerationBridgeValue === false) {
-      codexImageToolMode.value = 'disabled'
     }
     if (newAccount.type === 'oauth' || newAccount.type === 'apikey') {
       const nestedOpenAIExtra =
@@ -6744,22 +6759,6 @@ const handleSubmit = async () => {
 		// 运行态只允许后端服务更新，账号编辑不得回写旧状态。
 		delete newExtra.codex_auto_reset_credit_state
 
-		delete newExtra.codex_image_generation_bridge_enabled
-      switch (codexImageToolMode.value) {
-        case 'enabled':
-        case 'disabled':
-          newExtra.codex_image_generation_bridge = codexImageToolMode.value === 'enabled'
-          delete newExtra.codex_image_generation_explicit_tool_policy
-          break
-        case 'block':
-          newExtra.codex_image_generation_explicit_tool_policy = 'strip'
-          delete newExtra.codex_image_generation_bridge
-          break
-        default:
-          delete newExtra.codex_image_generation_bridge
-          delete newExtra.codex_image_generation_explicit_tool_policy
-      }
-
       if ((props.account.type === 'oauth' || props.account.type === 'apikey') && !isSparkShadow.value) {
         delete newExtra.codex_video_read_bridge_enabled
         if (newExtra.openai && typeof newExtra.openai === 'object' && !Array.isArray(newExtra.openai)) {
@@ -6897,6 +6896,36 @@ const handleSubmit = async () => {
       }
       // Quota notify config
       writeQuotaNotifyToExtra(newExtra, 'update')
+      updatePayload.extra = newExtra
+    }
+
+    // Persist the shared policy after platform-specific extra fields are merged.
+    if (showCodexImageToolPolicy.value) {
+      const newExtra: Record<string, unknown> = {
+        ...((updatePayload.extra as Record<string, unknown>) || props.account.extra || {})
+      }
+      // Clear the nested fallback too, so resetting to allow actually takes effect.
+      const nested = newExtra[props.account.platform]
+      if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+        const platformExtra = { ...(nested as Record<string, unknown>) }
+        delete platformExtra.codex_image_generation_explicit_tool_policy
+        newExtra[props.account.platform] = platformExtra
+      }
+      delete newExtra.codex_image_generation_bridge_enabled
+      switch (codexImageToolMode.value) {
+        case 'enabled':
+        case 'disabled':
+          newExtra.codex_image_generation_bridge = codexImageToolMode.value === 'enabled'
+          delete newExtra.codex_image_generation_explicit_tool_policy
+          break
+        case 'block':
+          newExtra.codex_image_generation_explicit_tool_policy = 'strip'
+          delete newExtra.codex_image_generation_bridge
+          break
+        default:
+          delete newExtra.codex_image_generation_bridge
+          delete newExtra.codex_image_generation_explicit_tool_policy
+      }
       updatePayload.extra = newExtra
     }
 
