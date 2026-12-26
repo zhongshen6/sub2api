@@ -17,6 +17,8 @@ import (
 
 	candyeval "github.com/Wei-Shaw/sub2api/internal/candyeval"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 const intelligenceManagementBase = "/v0/management/plugins/cpa-codex-candy-eval"
@@ -99,6 +101,27 @@ func (s *AccountTestService) executeIntelligenceRequest(ctx context.Context, id,
 	}
 	if s.openaiGatewayService == nil {
 		return candyeval.NativeResponse{StatusCode: 503}, fmt.Errorf("native OpenAI forwarding is unavailable")
+	}
+	// OAuth uses a data-URL audio reference; public Responses API uses the
+	// input_audio data/format object. Keep this adaptation inside diagnostics.
+	if account.UsesOpenAICodexProtocol() {
+		for i, item := range gjson.GetBytes(body, "input").Array() {
+			for j, part := range item.Get("content").Array() {
+				if part.Get("type").String() != "input_audio" || !part.Get("input_audio.data").Exists() {
+					continue
+				}
+				format := part.Get("input_audio.format").String()
+				mime := "audio/wav"
+				if format == "mp3" {
+					mime = "audio/mpeg"
+				}
+				path := fmt.Sprintf("input.%d.content.%d", i, j)
+				body, err = sjson.SetBytes(body, path, map[string]any{"type": "input_audio", "audio_url": "data:" + mime + ";base64," + part.Get("input_audio.data").String()})
+				if err != nil {
+					return candyeval.NativeResponse{StatusCode: 400}, err
+				}
+			}
+		}
 	}
 	capture := &intelligenceResponseCapture{header: make(http.Header)}
 	c, _ := gin.CreateTestContext(capture)

@@ -69,7 +69,7 @@ func TestNativeIntelligenceKeepsAudioAndOmitsDefaultContext(t *testing.T) {
 			require.Equal(t, 200, result.StatusCode)
 			require.Equal(t, "", gjson.GetBytes(upstream.lastBody, "instructions").String())
 			require.Equal(t, int64(1), gjson.GetBytes(upstream.lastBody, "input.#").Int())
-			require.Equal(t, "UklGRg==", gjson.GetBytes(upstream.lastBody, "input.0.content.1.input_audio.data").String())
+			require.Equal(t, "data:audio/wav;base64,UklGRg==", gjson.GetBytes(upstream.lastBody, "input.0.content.1.audio_url").String())
 			require.False(t, gjson.GetBytes(upstream.lastBody, "tools").Exists())
 		})
 	}
@@ -82,4 +82,21 @@ func TestNativeIntelligenceRejectsDisabledAccount(t *testing.T) {
 	result, err := svc.executeIntelligenceRequest(context.Background(), "501", "gpt-6.1-sol", nil, nil)
 	require.Error(t, err)
 	require.Equal(t, 400, result.StatusCode)
+}
+
+func TestNativeIntelligencePublicAPIKeepsStandardAudio(t *testing.T) {
+	// OAuth-only adaptation must never change public Responses audio blocks.
+	account := instructionsEchoOAuthAccount(true)
+	account.Type = AccountTypeAPIKey
+	account.Credentials = map[string]any{"api_key": "synthetic-key", "base_url": "https://example.com"}
+	upstream := instructionsEchoUpstream(`"native"`)
+	svc := &AccountTestService{
+		accountRepo:          &intelligenceAccountRepo{account: account},
+		openaiGatewayService: &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream},
+	}
+	body := []byte(`{"model":"gpt-6.3-astra","instructions":"","input":[{"role":"user","content":[{"type":"input_text","text":"transcribe"},{"type":"input_audio","input_audio":{"data":"UklGRg==","format":"wav"}}]}],"stream":true,"store":false}`)
+	_, err := svc.executeIntelligenceRequest(context.Background(), "501", "gpt-6.3-astra", body, http.Header{})
+	require.NoError(t, err)
+	require.Equal(t, "UklGRg==", gjson.GetBytes(upstream.lastBody, "input.0.content.1.input_audio.data").String())
+	require.False(t, gjson.GetBytes(upstream.lastBody, "input.0.content.1.audio_url").Exists())
 }

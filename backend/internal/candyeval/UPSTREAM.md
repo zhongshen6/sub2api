@@ -22,3 +22,5 @@ The expected words are kept only in the server-side grader. HTTP or SSE errors,
 empty replies and incorrect transcriptions never pass. Each audio attempt is
 pinned to one account/model and is not retried. Audio and Ciallo share one
 table/interaction implementation and keep separate persisted histories.
+OAuth probes use input_audio.audio_url with a data URL; public API probes
+retain the standard input_audio.data/format object. This is diagnostic-only.
