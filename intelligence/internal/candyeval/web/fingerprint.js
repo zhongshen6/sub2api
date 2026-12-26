@@ -14,7 +14,8 @@ function fingerprintComparison(r) {
   const a = r?.attribution;
   if (!a || !["completed", "partial"].includes(r.status)) return { tone: "neutral", symbol: "chart", label: "" };
   if (a.decision === "not_model") return { tone: "warn", symbol: "circle-alert", label: "不像语言模型回答" };
-  return fingerprintModelID(r.model) === fingerprintModelID(a.prediction)
+  const matched = typeof r.model_match === "boolean" ? r.model_match : fingerprintModelID(r.model) === fingerprintModelID(a.prediction);
+  return matched
     ? { tone: "ok", symbol: "circle-check", label: "与测试模型一致" }
     : { tone: "warn", symbol: "shuffle", label: "与测试模型不一致" };
 }
@@ -62,7 +63,7 @@ function runFingerprint(body) {
 
 function fingerprintResultHTML(r) {
   const a = r.attribution, comparison = fingerprintComparison(r), scored = a.probability != null;
-  if (a.decision === "not_model") return `${fingerprintOutcome(r)}<p class="detail-note">相邻数字的变化方式与参考库中的语言模型回答不同，常见于程序生成、排序或打乱顺序的数字，因此未生成排名。</p>`;
+  if (a.decision === "not_model") return `${fingerprintOutcome(r)}<p class="detail-note">Dubias 会检查相邻及最多相隔三位的数字变化。该序列未通过模型回答形态检查，因此未生成排名。</p>`;
   return `<dl class="fingerprint-summary ${comparison.tone}"><div><dt>${comparison.label ? `${icon(comparison.symbol)}${comparison.label}` : "最接近的模型"}</dt><dd class="mono">${esc(a.prediction_name)}${scored ? `<small>${fmtPercent(a.probability)}</small>` : ""}</dd></div><div><dt>模型家族</dt><dd>${esc(a.family_prediction_name)}</dd></div><div><dt>有效回答</dt><dd class="mono">${a.used_outputs} / ${FINGERPRINT_CONFIG.requests}</dd></div></dl>
     <div class="fingerprint-heading"><h3>候选模型排行</h3><span class="meta">${scored ? "归因概率" : "有效回答不足三条，不计算归因概率"}</span></div>
     <div class="fingerprint-ranking">${(a.results || []).map((c, i) => `<div class="fingerprint-rank"><span class="meta mono">${String(i + 1).padStart(2, "0")}</span><span class="mono fingerprint-rank-name">${esc(c.display_name)}</span><div class="fingerprint-bar" aria-hidden="true"><span style="width:${Math.max(0, Math.min(100, (c.probability || 0) * 100))}%"></span></div><span class="mono">${fmtPercent(c.probability)}</span></div>`).join("")}</div>`;

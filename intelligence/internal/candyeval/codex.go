@@ -43,6 +43,12 @@ func codexTurn(_ string, model, effort, instructions, prompt string) (codexReque
 	if effort != "" {
 		request.Reasoning = &codexReasoning{Effort: effort}
 	}
+	return request, codexHeaders()
+}
+
+// Share only transport headers; fingerprint requests use the official Dubias
+// builder rather than this application's turn format.
+func codexHeaders() http.Header {
 	// A fresh transport session prevents separate tests sharing turn state.
 	var session [16]byte
 	if _, err := rand.Read(session[:]); err != nil {
@@ -56,5 +62,5 @@ func codexTurn(_ string, model, effort, instructions, prompt string) (codexReque
 		"Originator": {"codex-tui"},
 		"Session-Id": {hex.EncodeToString(session[:])},
 	}
-	return request, headers
+	return headers
 }

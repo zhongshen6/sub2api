@@ -1,10 +1,16 @@
 # Independent intelligence checks
 
-The original tests, UI, interaction logic, renderers, scoring, retry policy and
-history formats come from the existing customized Candy plugin
+The UI, interaction logic, renderers and history formats originated in the customized Candy plugin
 `0.4.4-ciallo.1` in `/home/ye/cpa-candy-custom`. That implementation provides
 candy, Ciallo, fingerprint attribution and pelican drawing. Its MIT notice is
 retained in LICENSE; detector and renderer notices remain beside their assets.
+
+Fingerprint detection follows Dubias itself. Its unchanged official Go SDK
+owns challenge generation, Responses bodies, number parsing and scoring.
+Each round sends three newly generated multilingual challenges once each.
+Reference data and official conformance cases are pinned with the SDK to
+8256f190c9cccb72e16ad0d2827e057644f657df. The detector has 89 model identities.
+No coding-agent context or fixed enrollment environment is added by the test.
 
 The independent service uses secret-free account discovery and a pinned-account
 forwarding API backed by `OpenAIGatewayService.Forward`. No copied OAuth

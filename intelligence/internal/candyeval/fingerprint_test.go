@@ -4,69 +4,55 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"reflect"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// fingerprintAnswer is a gpt-6.1-sol reference answer from the golden cases, so it moves like a model's answer.
+// Reuse a recorded model answer from the official conformance suite for mocks.
 var fingerprintAnswer = func() string {
 	raw, err := os.ReadFile("testdata/lm-detector-golden.json")
 	if err != nil {
 		panic(err)
 	}
-	return mustDecode[[]struct{ Outputs []fingerprintOutput }](raw)[0].Outputs[0].Text
+	return mustDecode[struct {
+		Cases []struct{ Outputs []fingerprintOutput }
+	}](raw).Cases[0].Outputs[0].Text
 }()
 
 func TestFingerprintUpstreamParity(t *testing.T) {
-	// Golden results come from the pinned upstream analyzeSharedOutputs with allowPartial, as its page runs it:
-	// calibrated rankings (one for kimi-k3.1-pro answers whose small-step share alone exceeds its limit),
-	// a partial ranking and answers that do not move like a model's.
+	// Compare the entire canonical SDK result, including diagnostics, decision,
+	// calibration, rankings and probabilities against its official fixtures.
 	raw, err := os.ReadFile("testdata/lm-detector-golden.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases []struct {
-		Outputs  []fingerprintOutput
-		Expected fingerprintAttribution
-	}
-	if err = json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
-	}
-	close := func(a, b *float64) {
-		t.Helper()
-		if (a == nil) != (b == nil) || a != nil && !(math.Abs(*a-*b) <= 1e-9) {
-			t.Fatalf("got %v, want %v", a, b)
+	var suite struct {
+		Cases []struct {
+			Name     string
+			Strict   bool
+			Outputs  []fingerprintOutput
+			Expected fingerprintAttribution
 		}
 	}
-	for _, tt := range cases {
+	if err = json.Unmarshal(raw, &suite); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range suite.Cases {
+		if tt.Strict {
+			continue
+		}
 		got, err := analyzeFingerprint(tt.Outputs)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := tt.Expected
-		if got.Decision != want.Decision || got.Prediction != want.Prediction || got.PredictionName != want.PredictionName || got.FamilyPrediction != want.FamilyPrediction ||
-			got.Used != want.Used || got.Sequence.ModelLike != want.Sequence.ModelLike || !reflect.DeepEqual(got.Diagnostics, want.Diagnostics) || len(got.Results) != len(want.Results) {
-			t.Fatalf("attribution mismatch: %+v", got)
-		}
-		close(got.Probability, want.Probability)
-		close(&got.Sequence.Autocorrelation, &want.Sequence.Autocorrelation)
-		close(&got.Sequence.SmallStepShare, &want.Sequence.SmallStepShare)
-		for i, r := range got.Results {
-			w := want.Results[i]
-			if r.Model != w.Model || r.DisplayName != w.DisplayName || r.Family != w.Family || r.FamilyName != w.FamilyName {
-				t.Fatalf("rank %d: %+v, want %+v", i, r, w)
-			}
-			close(r.Probability, w.Probability)
-			close(&r.Score, &w.Score)
-		}
+		assertFingerprintJSON(t, tt.Name, want, got)
 	}
 }
 
@@ -81,32 +67,20 @@ func TestFingerprintParseAndChallenges(t *testing.T) {
 			t.Fatalf("parse %q = %v, want %v", text, got, want)
 		}
 	}
-	if _, err := analyzeFingerprint([]fingerprintOutput{{strings.Repeat("42,", 164), 300}}); err == nil {
+	if got, err := analyzeFingerprint([]fingerprintOutput{{strings.Repeat("42,", 164), 300}}); err != nil || got.UsedOutputs != 0 {
 		t.Fatal("short output was accepted")
 	}
-	if got, err := analyzeFingerprint([]fingerprintOutput{{strings.Repeat("42,", 165), 300}}); err != nil || got.Used != 1 || got.Decision != "not_model" || got.Results != nil {
+	if got, err := analyzeFingerprint([]fingerprintOutput{{strings.Repeat("42,", 165), 300}}); err != nil || got.UsedOutputs != 1 || got.Decision != "not_model" || len(got.Results) != 0 {
 		t.Fatalf("repeated numbers = %+v, %v", got, err)
 	}
-	instructed, prefixed := 0, 0
-	for _, c := range fingerprintSuite {
-		if c.Instructions != "" {
-			instructed++
-		}
-		if strings.Contains(c.Prompt, "\n\nFinal task:\n") {
-			prefixed++
-		}
-	}
-	if len(fingerprintSuite) != 36 || instructed != 12 || prefixed != 9 {
-		t.Fatalf("suite: %d challenges, %d with instructions, %d with a user prefix", len(fingerprintSuite), instructed, prefixed)
-	}
-	seen := map[string]bool{}
+	seen := map[int]bool{}
 	for _, c := range fingerprintChallenges() {
-		if seen[c.Prompt] || !slices.Contains(fingerprintSuite, c) {
+		if seen[c.ExpectedCount] || c.ExpectedCount < 292 || c.ExpectedCount > 332 || c.Instructions != "" || c.Prompt == "" {
 			t.Fatalf("bad challenge: %+v", c)
 		}
-		seen[c.Prompt] = true
+		seen[c.ExpectedCount] = true
 	}
-	if fingerprintModelID("openai/GPT-6.1-sol") != "gpt-6-astra" || fingerprintModelID("deepseek/deepseek-flash") != "deepseek-v4.1-flash-1017" || fingerprintModelID("gpt-6-sol") != "gpt-6-sol" {
+	if fingerprintModelID("openai/GPT-6.1-sol") != "gpt-6-astra" || fingerprintModelID("deepseek/deepseek-flash") != "deepseek-v4.1-flash-1214" || fingerprintModelID("gpt-6-sol") != "gpt-6-sol" {
 		t.Fatal("aliased models must compare as their candidates")
 	}
 }
@@ -121,8 +95,11 @@ func fingerprintTestHost(t *testing.T, answer func() (string, int)) {
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
 		body, prompt := sentTurn(payload)
-		if body["reasoning"] != nil || !strings.Contains(prompt, "355") {
+		if body["reasoning"] != nil || body["instructions"] != nil || body["tools"] != nil || len(body["input"].([]any)) != 1 || !strings.Contains(prompt, "355") {
 			t.Error("unexpected challenge parameters")
+		}
+		if len(body) != 4 || body["model"] != "test-model" || body["stream"] != true || body["store"] != false {
+			t.Error("request differs from the native Dubias Responses body")
 		}
 		text, status := answer()
 		if status != http.StatusOK {
@@ -135,9 +112,9 @@ func fingerprintTestHost(t *testing.T, answer func() (string, int)) {
 func TestFingerprintRunAndPersistence(t *testing.T) {
 	setupTest(t)
 	var calls atomic.Int32
-	// The first challenge is refused on every attempt.
+	// One failed challenge must stay failed, with two valid replies scored.
 	fingerprintTestHost(t, func() (string, int) {
-		if calls.Add(1) <= modelAttempts {
+		if calls.Add(1) == 1 {
 			return "无法回答", 200
 		}
 		return fingerprintAnswer, 200
@@ -150,9 +127,9 @@ func TestFingerprintRunAndPersistence(t *testing.T) {
 	}
 	tasks.Wait()
 	r := records.Fingerprints["a"][0]
-	if calls.Load() != 5 || r.Status != "partial" || r.Attribution.Decision != "partial" || r.Attribution.Prediction == "" || r.Attribution.Used != 2 || len(r.Samples) != 3 ||
-		r.Samples[0].Attempts != modelAttempts || r.Samples[0].Error != "有效数字不足" || r.Samples[0].Text != "无法回答" ||
-		r.Concurrency != 1 || r.InputTokens != 60 || r.OutputTokens != 15 || r.ReasoningTokens != 5 {
+	if calls.Load() != 3 || r.Status != "partial" || r.Attribution.Decision != "partial" || r.Attribution.Prediction == "" || r.Attribution.UsedOutputs != 2 || len(r.Samples) != 3 ||
+		r.Samples[0].Attempts != 1 || r.Samples[0].Error != "有效数字不足" || r.Samples[0].Text != "无法回答" ||
+		r.Concurrency != 1 || r.InputTokens != 36 || r.OutputTokens != 9 || r.ReasoningTokens != 3 {
 		t.Fatalf("result=%+v calls=%d", r, calls.Load())
 	}
 	if len(records.Fingerprints["off"]) != 0 {
@@ -160,7 +137,7 @@ func TestFingerprintRunAndPersistence(t *testing.T) {
 	}
 	records, loaded = emptyState(), false
 	loadState()
-	if len(records.Fingerprints["a"]) != 1 || records.Fingerprints["a"][0].Attribution.Prediction != r.Attribution.Prediction || records.Fingerprints["a"][0].ReasoningTokens != 5 || records.Fingerprints["a"][0].InputTokens != 60 || records.Fingerprints["a"][0].OutputTokens != 15 {
+	if len(records.Fingerprints["a"]) != 1 || records.Fingerprints["a"][0].Attribution.Prediction != r.Attribution.Prediction || records.Fingerprints["a"][0].ReasoningTokens != 3 || records.Fingerprints["a"][0].InputTokens != 36 || records.Fingerprints["a"][0].OutputTokens != 9 {
 		t.Fatal("history did not survive reload")
 	}
 	if summary := r.summary(); summary.Samples != nil || summary.Attribution.Results != nil || summary.Attribution.Prediction != r.Attribution.Prediction || len(r.Samples) != 3 {
@@ -181,13 +158,13 @@ func TestFingerprintRunAndPersistence(t *testing.T) {
 	}
 }
 
-// Refused answers are asked again; a rejected request is final.
+// Both refused answers and HTTP errors consume exactly one request per sample.
 func TestFingerprintLimitsAndHardFailure(t *testing.T) {
 	for _, tc := range []struct {
 		status int
 		reason string
 		calls  int32
-	}{{200, "有效数字不足", fingerprintTarget * modelAttempts}, {401, "拒答", fingerprintTarget}} {
+	}{{200, "有效数字不足", fingerprintTarget}, {401, "拒答", fingerprintTarget}} {
 		t.Run(fmt.Sprint(tc.status), func(t *testing.T) {
 			setupTest(t)
 			var calls atomic.Int32
@@ -231,9 +208,9 @@ func TestFingerprintStopDuringLastRequest(t *testing.T) {
 		status             int
 		answered           int64
 	}{
-		{"completed", strings.Repeat("42,", 320), "completed", 200, 3},
+		{"completed", strings.Repeat("42,", 320), "cancelled", 200, 3},
 		{"invalid_answer", "拒答", "cancelled", 200, 3},
-		{"terminal_error", "", "partial", 401, 2},
+		{"terminal_error", "", "cancelled", 401, 2},
 		{"interrupted_retry", "", "cancelled", 503, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -70,6 +70,9 @@ func fixtureValue[T any](value any) T {
 func sentTurn(payload any) (body map[string]any, prompt string) {
 	_ = json.Unmarshal(fixtureValue[[]byte](fixtureValue[map[string]any](payload)["body"]), &body)
 	input := fixtureValue[[]any](body["input"])
+	if text, ok := fixtureValue[map[string]any](input[len(input)-1])["content"].(string); ok {
+		return body, text
+	}
 	content := fixtureValue[[]any](fixtureValue[map[string]any](input[len(input)-1])["content"])
 	return body, fixtureValue[string](fixtureValue[map[string]any](content[0])["text"])
 }

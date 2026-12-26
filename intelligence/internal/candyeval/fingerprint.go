@@ -2,16 +2,16 @@ package plugin
 
 import (
 	"context"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	lmfpd "github.com/Ikaleio/dubias/sdk/go"
 )
 
 // Each run sends fingerprintTarget challenges, at most that many at once per credential and
@@ -28,40 +28,22 @@ type fingerprintChallenge struct {
 	ExpectedCount int    `json:"expected_count"`
 }
 
-//go:embed data/lm-detector/enrollment-suite.json
-var fingerprintSuiteJSON []byte
-
-// fingerprintSuite holds the challenges the reference answers were collected with: 12 prompt environments that
-// add a system prompt, a user prefix or nothing to their three challenges.
-var fingerprintSuite = func() []fingerprintChallenge {
-	var suite []fingerprintChallenge
-	for _, c := range mustDecode[[]struct {
-		System        string `json:"system"`
-		UserPrefix    string `json:"user_prefix"`
-		Prompt        string `json:"prompt"`
-		ExpectedCount int    `json:"expected_count"`
-	}](fingerprintSuiteJSON) {
-		prompt := c.Prompt
-		if c.UserPrefix != "" {
-			prompt = c.UserPrefix + "\n\nFinal task:\n" + c.Prompt
-		}
-		suite = append(suite, fingerprintChallenge{c.System, prompt, c.ExpectedCount})
-	}
-	return suite
-}()
-
 func fingerprintChallenges() []fingerprintChallenge {
-	challenges := make([]fingerprintChallenge, fingerprintTarget)
-	for i, j := range rand.Perm(len(fingerprintSuite))[:fingerprintTarget] {
-		challenges[i] = fingerprintSuite[j]
+	generated, err := lmfpd.GenerateChallenges(fingerprintTarget)
+	if err != nil {
+		panic(err)
+	}
+	challenges := make([]fingerprintChallenge, len(generated))
+	for i, c := range generated {
+		challenges[i] = fingerprintChallenge{Prompt: c.Prompt, ExpectedCount: c.ExpectedCount}
 	}
 	return challenges
 }
 
 // fingerprintAliases maps tested models to the candidate that stands for them: the bank enrolls gpt-6.1-sol
-// answers under gpt-6-astra, and deepseek-flash serves the model enrolled as deepseek-v4.1-flash-1017.
+// answers under gpt-6-astra, and deepseek-flash serves the model enrolled as deepseek-v4.1-flash-1214.
 // The page compares models with the same table.
-var fingerprintAliases = map[string]string{"gpt-6.1-sol": "gpt-6-astra", "deepseek-flash": "deepseek-v4.1-flash-1017"}
+var fingerprintAliases = map[string]string{"gpt-6.1-sol": "gpt-6-astra", "deepseek-flash": "deepseek-v4.1-flash-1214"}
 
 // fingerprintModelID is the candidate a model name stands for, without a provider prefix such as "openai/".
 func fingerprintModelID(model string) string {
@@ -90,6 +72,28 @@ type fingerprintRecord struct {
 	Concurrency      int                     `json:"concurrency,omitempty"`
 	Samples          []fingerprintSample     `json:"samples"`
 	Attribution      *fingerprintAttribution `json:"attribution,omitempty"`
+	ModelMatch       *bool                   `json:"model_match,omitempty"`
+}
+
+// Save the comparison with the run. Historical aliases belong to their bank,
+// so updating a rolling model name cannot silently relabel previous results.
+func (r *fingerprintRecord) compareModel() {
+	if r.ModelMatch != nil || r.Attribution == nil || r.Attribution.Prediction == "" {
+		return
+	}
+	normalize := fingerprintModelID
+	if r.DetectorRevision == "sha256:9ac93e5e580f5bac887f97a20bfae15d0a3ad08c6372e4b3552fce6708078a80" {
+		normalize = func(model string) string {
+			id := strings.ToLower(strings.TrimSpace(model))
+			id = id[strings.LastIndex(id, "/")+1:]
+			if id == "deepseek-flash" {
+				return "deepseek-v4.1-flash-1017"
+			}
+			return fingerprintModelID(model)
+		}
+	}
+	matched := normalize(r.Model) == normalize(r.Attribution.Prediction)
+	r.ModelMatch = &matched
 }
 
 // summary drops the samples and rankings that only the detail dialog shows.
@@ -138,13 +142,14 @@ func runFingerprint(ctx context.Context, auth credential, req fingerprintRunRequ
 	r := fingerprintRecord{record: newRecord(req.Model, started), DetectorRevision: detectorRevision, Concurrency: req.Concurrency}
 	r.Status = "completed"
 	defer func() {
-		if ctx.Err() != nil && done < fingerprintTarget {
+		if ctx.Err() != nil {
 			r.Status = "cancelled"
 		}
 		if recovered := recover(); recovered != nil {
 			r.Status, r.Error = "failed", fmt.Sprint(recovered)
 		}
 		r.DurationMS = time.Since(started).Milliseconds()
+		r.compareModel()
 		mu.Lock()
 		defer mu.Unlock()
 		records.Fingerprints.add(auth.ID, r)
@@ -202,28 +207,49 @@ func runFingerprint(ctx context.Context, auth credential, req fingerprintRunRequ
 		r.Samples = append(r.Samples, *sample)
 		outputs = append(outputs, fingerprintOutput{sample.Text, sample.ExpectedCount})
 	}
+	if ctx.Err() != nil {
+		r.Status = "cancelled"
+		return
+	}
 	attr, err := analyzeFingerprint(outputs)
 	switch {
-	case err == nil:
+	case err == nil && attr.UsedOutputs > 0:
 		r.Attribution = &attr
-		if attr.Used < fingerprintTarget {
+		if attr.UsedOutputs < fingerprintTarget {
 			r.Status = "partial"
 		}
 	case len(r.Samples) > 0 && r.Samples[len(r.Samples)-1].Error != "":
 		// No answer was valid; the last request's error tells why.
 		r.Status, r.Error = "failed", r.Samples[len(r.Samples)-1].Error
 	default:
-		r.Status, r.Error = "failed", err.Error()
+		r.Status, r.Error = "failed", "未采集到有效数字序列"
+		if err != nil {
+			r.Error = err.Error()
+		}
 	}
 }
 
-// collectFingerprintSample asks challenge until an answer can be scored. The sample keeps the last answer.
+// Each Dubias challenge is sent once. A failed or short reply stays failed and
+// the remaining valid replies may produce a partial ranking, without retries.
 func collectFingerprintSample(ctx context.Context, auth credential, model string, challenge fingerprintChallenge) (sample fingerprintSample, out modelResponse, err error) {
 	sample.fingerprintChallenge = challenge
-	out, sample.Attempts, err = askCodex(ctx, auth, model, "", challenge.Instructions, challenge.Prompt, challengeTimeout, func(answer string) (err error) {
-		sample.Text, sample.Parsed, err = fingerprintText(answer, challenge.ExpectedCount)
-		return err
-	})
+	if err = ctx.Err(); err != nil {
+		return
+	}
+	request, buildErr := lmfpd.BuildRequest(lmfpd.DetectConfig{BaseURL: "https://diagnostic.invalid/v1", APIKey: "transport-owned", Model: model, API: lmfpd.APIResponses}, challenge.Prompt)
+	if buildErr != nil {
+		err = buildErr
+		return
+	}
+	sample.Attempts = 1
+	requestCtx, cancel := context.WithTimeout(ctx, challengeTimeout)
+	defer cancel()
+	// Retain only the transport identity required by Codex accounts. The body
+	// comes directly from Dubias and contains no tools or harness instructions.
+	out, err = executeModel(requestCtx, auth, model, request.Body, codexHeaders())
+	if err == nil {
+		sample.Text, sample.Parsed, err = fingerprintText(out.Answer, challenge.ExpectedCount)
+	}
 	sample.Valid = err == nil
 	if err != nil {
 		sample.Error = truncate(err.Error(), 500)

@@ -93,6 +93,7 @@ var uiHTML = func() []byte {
 		"/*APP_STYLES*/", temmlStyles+"\n"+uiThemes+"\n"+uiStyles,
 		"<!--PLUGIN_VERSION-->", pluginVersion,
 		"<!--CANDY_PROMPT-->", html.EscapeString(candyPrompt),
+		"<!--FINGERPRINT_BANK-->", fmt.Sprintf("%d 模型参考库（%s）", len(fingerprintBank.Models), fingerprintBank.BuiltAt[:10]),
 		"<!--DETECTOR_LICENSE-->", "<!-- LM Fingerpoint Detector\n"+detectorLicense+"-->",
 		"/*MARKDOWN_SCRIPT*/", markdownScript,
 		"/*CJK_FRIENDLY_SCRIPT*/", cjkFriendlyScript,

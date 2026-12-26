@@ -1,27 +1,24 @@
-# LM Fingerpoint Detector
+# Dubias fingerprint detector
 
-Source: https://github.com/Ikaleio/lm-detector (MIT)
+Source: https://github.com/Ikaleio/dubias (MIT)
 
-The ranker, sequence check and calibration are Go ports of upstream
-`shared/shared-detector.ts`, `shared/positional.ts` and
-`shared/fingerprint-core.js`, pinned at
-`a4ef212df06817e8071acd05f00219f4c9eb2f9a`. The license is embedded in the plugin.
+Pinned commit: 8256f190c9cccb72e16ad0d2827e057644f657df
 
-- `shared_detector.bin`: the frozen ranker and calibration, copied unchanged.
-- `enrollment-suite.json`: the 36 fixed challenges the reference answers were
-  collected with, copied unchanged. Each run draws three of them.
-- `models.json`: the candidate names and families from upstream
-  `data/unified_bank.json`, which the detector binds to by `built_at`, model
-  order and response counts:
+The official, unchanged Go SDK is in third_party/dubias. Sampling uses its
+GenerateChallenges and BuildRequest APIs; offline scoring uses Analyze in
+relaxed mode. Each round generates three multilingual challenges asking for
+distinct counts between 292 and 332. No enrollment-scene system or user prefixes
+are attached. Each challenge is sent once through the Sub2API account gateway.
 
-  ```sh
-  jq '{built_at, models: [.models[] | {id, display_name, family, family_name, response_count}]}' \
-    data/unified_bank.json > models.json
-  ```
+shared_detector.bin is copied byte-for-byte from that commit. models.json keeps
+the matching bank build time, revision, ordered identities and response counts.
+The bank has 89 model identities and 4285 references, built 2026-12-22.
+The SDK validates the bank-to-detector binding when loading the embedded data.
 
-Update the three files from the same upstream commit. The bank enrolls
-gpt-6-astra and gpt-6.1-sol as one candidate, `gpt-6-astra`. History records
-identify the detector by its SHA-256 digest.
+Run node update-dubias.mjs REPO COMMIT from the intelligence directory to export
+SDK code, data, license and official conformance fixtures together. The SDK
+source is not modified for Sub2API transport. The old scorer is not included.
 
-Probabilities compare only the included candidates. Collection conditions and
-similar model behavior can affect attribution; results do not prove identity.
+Every detection record retains its detector SHA-256 and model-match verdict.
+Probabilities compare only included identities and are not proof of identity.
+Sub2API still applies its normal account prompt, proxy and model-mapping rules.

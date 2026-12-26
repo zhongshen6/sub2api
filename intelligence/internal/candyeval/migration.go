@@ -48,6 +48,12 @@ func readState(data []byte) (s state, version int, err error) {
 	// This additive field keeps schema 2 compatible and leaves all old records intact.
 	s.Ciallos = recent(s.Ciallos)
 	s.Audios = recent(s.Audios)
+	for id, list := range s.Fingerprints {
+		for i := range list {
+			list[i].compareModel()
+		}
+		s.Fingerprints[id] = list
+	}
 	return s, version, err
 }
 
