@@ -16,9 +16,10 @@ import (
 )
 
 type sub2Bridge struct {
-	baseURL  string
-	adminKey string
-	client   *http.Client
+	baseURL         string
+	adminKey        string
+	client          *http.Client
+	imageIngressURL string
 }
 
 // Every upstream path is selected by this adapter, never by browser input.
@@ -96,6 +97,46 @@ func (b *sub2Bridge) verifyAdmin(ctx context.Context, token string) error {
 	}
 	if user.Role != "admin" {
 		return &bridgeError{status: 403, message: "Administrator access is required"}
+	}
+	return nil
+}
+
+// imageIngressCall only targets the loopback relay. The browser never receives
+// this URL or any process-level configuration.
+func (b *sub2Bridge) imageIngressCall(ctx context.Context, method, path string, body any, result any) error {
+	if b.imageIngressURL == "" {
+		return fmt.Errorf("image ingress management endpoint is not configured")
+	}
+	var data []byte
+	var err error
+	if body != nil {
+		data, err = json.Marshal(body)
+		if err != nil {
+			return err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, b.imageIngressURL+path, bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := b.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("image ingress request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
+	if err != nil {
+		return err
+	}
+	if len(raw) > 4<<20 {
+		return fmt.Errorf("image ingress response exceeded 4 MiB")
+	}
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("image ingress HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	if result != nil && len(raw) != 0 {
+		return json.Unmarshal(raw, result)
 	}
 	return nil
 }

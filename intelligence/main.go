@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -21,12 +22,13 @@ import (
 )
 
 type config struct {
-	Listen       string `json:"listen"`
-	Sub2URL      string `json:"sub2_url"`
-	AdminKey     string `json:"admin_key"`
-	PublicOrigin string `json:"public_origin"`
-	MountPath    string `json:"mount_path"`
-	StateFile    string `json:"state_file"`
+	Listen          string `json:"listen"`
+	Sub2URL         string `json:"sub2_url"`
+	AdminKey        string `json:"admin_key"`
+	ImageIngressURL string `json:"image_ingress_url"`
+	PublicOrigin    string `json:"public_origin"`
+	MountPath       string `json:"mount_path"`
+	StateFile       string `json:"state_file"`
 }
 
 type loginSession struct {
@@ -133,6 +135,73 @@ func (a *application) dispatch(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
+func (a *application) imageIngressControl(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie("sub2_intelligence")
+	if err != nil {
+		a.writeError(w, 401, "Please open this page from the Sub2API administrator menu")
+		return
+	}
+	a.mu.Lock()
+	session, ok := a.sessions[cookie.Value]
+	if ok && time.Now().After(session.expires) {
+		delete(a.sessions, cookie.Value)
+		ok = false
+	}
+	a.mu.Unlock()
+	if !ok {
+		a.writeError(w, 401, "Session expired; reopen this page from Sub2API")
+		return
+	}
+	if err := a.bridge.verifyAdmin(r.Context(), session.token); err != nil {
+		a.authError(w, err)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	var request struct {
+		Action string          `json:"action"`
+		Days   int             `json:"days"`
+		Config json.RawMessage `json:"config"`
+	}
+	if json.NewDecoder(r.Body).Decode(&request) != nil {
+		a.writeError(w, 400, "Invalid image ingress operation")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	var result any
+	switch request.Action {
+	case "health":
+		result = map[string]any{}
+		err = a.bridge.imageIngressCall(ctx, http.MethodGet, "/_image_ingress_control/health", nil, &result)
+	case "config":
+		result = map[string]any{}
+		err = a.bridge.imageIngressCall(ctx, http.MethodGet, "/_image_ingress_control/config", nil, &result)
+	case "stats":
+		days := request.Days
+		if days < 1 || days > 7 {
+			days = 1
+		}
+		result = map[string]any{}
+		err = a.bridge.imageIngressCall(ctx, http.MethodGet, "/_image_ingress_control/stats?days="+strconv.Itoa(days), nil, &result)
+	case "update":
+		var cfg map[string]any
+		if json.Unmarshal(request.Config, &cfg) != nil {
+			a.writeError(w, 400, "Invalid image ingress configuration")
+			return
+		}
+		result = map[string]any{}
+		err = a.bridge.imageIngressCall(ctx, http.MethodPost, "/_image_ingress_control/config", cfg, &result)
+	default:
+		a.writeError(w, 400, "Unknown image ingress operation")
+		return
+	}
+	if err != nil {
+		a.writeError(w, 502, err.Error())
+		return
+	}
+	json.NewEncoder(w).Encode(result)
+}
+
 func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -145,6 +214,12 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:; font-src data:; frame-src 'self' about: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 		w.Write(candy.NativeUI())
+		return
+	}
+	if r.URL.Path == a.cfg.MountPath+"image-ingress/" && r.Method == http.MethodGet {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+		w.Write(imageIngressHTML)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -167,6 +242,10 @@ func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.session(w, r)
 	case "api/dispatch":
 		a.dispatch(w, r)
+	case "image-ingress/api/session":
+		a.session(w, r)
+	case "image-ingress/api/control":
+		a.imageIngressControl(w, r)
 	default:
 		a.writeError(w, 404, "Not found")
 	}
@@ -179,7 +258,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	cfg := config{Listen: "127.0.0.1:18321", MountPath: "/intelligence/", StateFile: "data/state.json"}
+	cfg := config{Listen: "127.0.0.1:18321", MountPath: "/intelligence/", ImageIngressURL: "http://127.0.0.1:18319", StateFile: "data/state.json"}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		log.Fatal(err)
 	}
@@ -188,7 +267,8 @@ func main() {
 		log.Fatal("sub2_url, admin_key, public_origin and an absolute mount_path ending in slash are required")
 	}
 	bridge := &sub2Bridge{baseURL: strings.TrimRight(cfg.Sub2URL, "/"), adminKey: cfg.AdminKey,
-		client: &http.Client{Timeout: 11 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+		imageIngressURL: strings.TrimRight(cfg.ImageIngressURL, "/"),
+		client:          &http.Client{Timeout: 11 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	// Records have their own configured file, independent of Sub2's install
 	// directory and binary replacement during its normal update process.
 	if err := candy.InitializeNative(cfg.StateFile, bridge.accounts, bridge.execute); err != nil {

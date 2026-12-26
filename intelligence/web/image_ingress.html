@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>请求去图</title>
+  <style>
+    :root { color-scheme: light; font: 14px/1.5 system-ui, sans-serif; --bg:#f6f7f8; --card:#fff; --line:#e3e6e8; --muted:#6b7278; --accent:#2563eb; --danger:#b91c1c; }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:#202428; }
+    main { max-width:1160px; margin:auto; padding:24px 16px 48px; } header { display:flex; justify-content:space-between; gap:16px; align-items:center; margin-bottom:18px; }
+    h1,h2 { margin:0; } h1 { font-size:22px; } h2 { font-size:16px; } .muted { color:var(--muted); }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+    .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; } .metric { padding:12px; border:1px solid var(--line); border-radius:9px; }
+    .metric b { display:block; font-size:20px; margin-top:4px; } .toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    label { display:grid; gap:5px; color:var(--muted); } input,textarea,select { font:inherit; color:inherit; background:#fff; border:1px solid #cfd5da; border-radius:8px; padding:8px; }
+    textarea { width:100%; min-height:120px; resize:vertical; } .wide { flex:1 1 260px; } .small { width:110px; }
+    button { border:1px solid #c7d0d8; background:#fff; border-radius:8px; padding:8px 14px; cursor:pointer; } button.primary { color:#fff; background:var(--accent); border-color:var(--accent); }
+    button:disabled { opacity:.55; cursor:default; } .status { color:var(--muted); } .error { color:var(--danger); white-space:pre-wrap; }
+    table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:9px 6px; border-bottom:1px solid var(--line); white-space:nowrap; } th { color:var(--muted); font-weight:500; }
+    .mono { font-family:ui-monospace, SFMono-Regular, Consolas, monospace; } .login { max-width:520px; margin:80px auto; text-align:center; }
+    @media (max-width:760px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } table { display:block; overflow:auto; } header { align-items:flex-start; flex-direction:column; } }
+  </style>
+</head>
+<body>
+<main id="app" hidden>
+  <header><div><h1>请求去图</h1><div class="muted">清理历史图片，并在最后一条用户消息末尾追加提示词</div></div><div class="toolbar"><select id="days"><option value="1">今天</option><option value="3">近 3 天</option><option value="7">近 7 天</option></select><button id="refresh">刷新</button></div></header>
+  <section class="grid">
+    <div class="metric"><span class="muted">请求数</span><b id="requests">—</b></div><div class="metric"><span class="muted">正在处理</span><b id="active">—</b></div><div class="metric"><span class="muted">原始 JSON</span><b id="before">—</b></div><div class="metric"><span class="muted">处理后 JSON</span><b id="after">—</b></div>
+    <div class="metric"><span class="muted">去除图片</span><b id="images">—</b></div><div class="metric"><span class="muted">追加提示词</span><b id="prompts">—</b></div><div class="metric"><span class="muted">平均处理耗时</span><b id="filter">—</b></div><div class="metric"><span class="muted">最大处理耗时</span><b id="max-filter">—</b></div>
+  </section>
+  <section class="card"><div class="toolbar"><h2 class="wide">运行配置</h2><span id="health" class="status">读取中</span></div><p class="muted">提示词只追加到最后一条用户消息。关闭后仍继续执行去图。</p>
+    <label><span>追加提示词</span><textarea id="prompt" maxlength="16000" placeholder="留空表示不追加"></textarea></label>
+    <div class="toolbar" style="margin-top:10px"><label><span>启用追加</span><select id="enabled"><option value="false">关闭</option><option value="true">开启</option></select></label><label><span>缓存上限（MiB）</span><input id="memory" class="small" type="number" min="1" max="64"></label><button id="save" class="primary">保存配置</button><span id="save-status" class="status"></span></div>
+  </section>
+  <section class="card"><h2>来源统计</h2><p id="stats-status" class="status">读取中</p><table><thead><tr><th>来源 IP</th><th>Key</th><th>请求</th><th>原始大小</th><th>处理后大小</th><th>去图</th></tr></thead><tbody id="groups"></tbody></table></section>
+</main>
+<section id="login" class="card login"><h2>需要管理员登录</h2><p class="muted">请从 Sub2API 管理员侧栏重新打开此页面。</p><p id="login-error" class="error"></p></section>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search), token = params.get("token") || "";
+if (token) history.replaceState(null, "", location.pathname);
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n || 0).toLocaleString("zh-CN");
+const bytes = n => { n = Number(n || 0); const u = ["B","KB","MB","GB"]; let i=0; while(n>=1024 && i<3){n/=1024;i++;} return `${n.toFixed(i?1:0)} ${u[i]}`; };
+const showError = e => { $("login-error").textContent = e?.message || String(e); };
+async function session() {
+  if (!token) throw new Error("缺少管理员登录令牌");
+  const r = await fetch("./api/session", { method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({token}) });
+  if (!r.ok) throw new Error("管理员登录已过期，请从 Sub2API 重新打开此页");
+}
+async function control(action, extra={}) {
+  const r = await fetch("./api/control", { method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({action,...extra}) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error?.message || data.error || `HTTP ${r.status}`);
+  return data;
+}
+function renderStats(data) {
+  const t = data.total || {};
+  $("requests").textContent = fmt(t.requests); $("active").textContent = $("active").dataset.value || "0";
+  $("before").textContent = bytes(t.before_bytes); $("after").textContent = bytes(t.after_bytes);
+  $("images").textContent = fmt(t.images_removed); $("prompts").textContent = fmt(t.prompts_appended);
+  $("filter").textContent = `${Number(t.requests ? t.filter_ms / t.requests : 0).toFixed(1)} ms`; $("max-filter").textContent = `${Number(t.max_filter_ms || 0).toFixed(1)} ms`;
+  $("groups").innerHTML = (data.groups || []).map(g => `<tr><td class="mono">${g.ip || "unknown"}</td><td class="mono">${g.key_mask || "none"}</td><td>${fmt(g.requests)}</td><td>${bytes(g.before_bytes)}</td><td>${bytes(g.after_bytes)}</td><td>${fmt(g.images_removed)}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">暂无记录</td></tr>`;
+  $("stats-status").textContent = `${data.from_day || ""} 至 ${data.through_day || ""} · ${data.skipped_lines || 0} 条异常记录已忽略`;
+}
+async function refresh() {
+  const days = Number($("days").value);
+  const [health, config, stats] = await Promise.all([control("health"), control("config"), control("stats",{days})]);
+  $("active").dataset.value = fmt(health.active); $("active").textContent = fmt(health.active);
+  $("health").textContent = `构建 ${health.build || "未知"} · ${health.policy || ""}`;
+  $("prompt").value = config.append_prompt || ""; $("enabled").value = String(!!config.append_prompt_enabled); $("memory").value = config.memory_mib || 20;
+  renderStats(stats);
+}
+async function start() {
+  try { await session(); $("login").hidden = true; $("app").hidden = false; await refresh(); }
+  catch (e) { showError(e); }
+}
+$("refresh").onclick = () => refresh().catch(showError);
+$("days").onchange = () => refresh().catch(showError);
+$("save").onclick = async () => {
+  $("save").disabled = true; $("save-status").textContent = "保存中";
+  try {
+    await control("update", {config:{append_prompt_enabled:$("enabled").value === "true", append_prompt:$("prompt").value, memory_mib:Number($("memory").value)}});
+    $("save-status").textContent = "已保存，后续请求立即生效"; await refresh();
+  } catch (e) { $("save-status").textContent = e.message; }
+  finally { $("save").disabled = false; }
+};
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+[Unit]
+Description=Temporary request image ingress during deployment
+After=network-online.target sub2api.service
+
+[Service]
+Type=simple
+ExecStart=/opt/sub2-image-ingress/staging/request-image-ingress -listen 127.0.0.1:18320 -upstream http://127.0.0.1:8080 -spool-dir /var/lib/sub2-image-ingress/tmp-next -memory-mib 10 -archive-dir /var/lib/sub2-image-ingress/requests-next
+# Share the stable service identity, but keep active archives in separate dirs.
+User=sub2-image-ingress
+DynamicUser=true
+StateDirectory=sub2-image-ingress
+Environment=GOMEMLIMIT=96MiB GOMAXPROCS=2
+Restart=on-failure
+TimeoutStopSec=100
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

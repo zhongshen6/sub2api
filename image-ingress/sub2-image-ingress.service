@@ -1,0 +1,21 @@
+[Unit]
+Description=Sub2API historical image ingress filter
+After=network-online.target sub2api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/sub2-image-ingress/sub2-image-ingress -listen 127.0.0.1:18319 -upstream http://127.0.0.1:8080 -spool-dir /var/lib/sub2-image-ingress/tmp -memory-mib 20 -archive-dir /var/lib/sub2-image-ingress/requests -stats-dir /var/lib/sub2-image-ingress/stats
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=100
+DynamicUser=true
+StateDirectory=sub2-image-ingress
+Environment=GOMEMLIMIT=96MiB GOMAXPROCS=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
