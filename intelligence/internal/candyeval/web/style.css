@@ -143,7 +143,15 @@ details.problem[open] summary .chev, .row.open .toggle .chev { transform: rotate
 .text-probe-panel { --toolbar-columns: 200px 120px 84px minmax(0, 1fr); --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) 56px var(--marks-width) var(--switch-width) var(--action-width); }
 #ciallo-panel { --rate-label: "命中率"; }
 #audio-panel { --rate-label: "通过率"; }
-#fingerprint-panel { --toolbar-columns: 200px 84px minmax(0, 1fr); --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) minmax(104px, 160px) 84px var(--switch-width) var(--action-width); }
+#fingerprint-panel { --toolbar-columns: minmax(140px, 200px) 84px 100px minmax(220px, 1fr) 138px; --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) minmax(104px, 160px) 84px var(--switch-width) var(--action-width); }
+.fingerprint-injection-control { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fingerprint-injection-control > .native-select { flex: 1; }
+.fingerprint-injection-control > .btn { flex: none; height: 36px; }
+#fingerprint-prompt-text { width: 100%; min-height: 100px; resize: vertical; margin: 12px 0; padding: 10px; font: inherit; color: inherit; background: var(--field); border: 1px solid var(--control-line); border-radius: 9px; }
+@media (max-width: 900px) {
+  #fingerprint-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #fingerprint-toolbar > .btn { grid-column: 1 / -1; width: 100%; }
+}
 #pelican-panel { --toolbar-columns: 200px 120px 120px minmax(0, 1fr); --preview-scale: .15; --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) calc(800px * var(--preview-scale)) var(--switch-width) var(--action-width); }
 .list-head, .list-row, .history-panel { display: grid; grid-template-columns: var(--list-columns); justify-content: space-between; align-items: center; gap: var(--list-gap); padding-inline: var(--list-padding); }
 .list-head { padding-block: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }

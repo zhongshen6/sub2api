@@ -34,12 +34,13 @@ func recent[T any](h history[T]) history[T] {
 
 // state is everything the plugin persists, in the layout of schema stateSchemaVersion.
 type state struct {
-	SchemaVersion int                        `json:"schema_version"`
-	Candies       history[candyRecord]       `json:"candies"`
-	Ciallos       history[candyRecord]       `json:"ciallos"`
-	Audios        history[candyRecord]       `json:"audios"`
-	Fingerprints  history[fingerprintRecord] `json:"fingerprints"`
-	Pelicans      history[pelicanRecord]     `json:"pelicans"`
+	SchemaVersion      int                        `json:"schema_version"`
+	Candies            history[candyRecord]       `json:"candies"`
+	Ciallos            history[candyRecord]       `json:"ciallos"`
+	Audios             history[candyRecord]       `json:"audios"`
+	Fingerprints       history[fingerprintRecord] `json:"fingerprints"`
+	Pelicans           history[pelicanRecord]     `json:"pelicans"`
+	FingerprintPrompts []string                   `json:"fingerprint_prompts,omitempty"`
 }
 
 func emptyState() state {
@@ -189,6 +190,8 @@ func clearRecordsResponse(test string) managementResponse {
 		records.Pelicans = history[pelicanRecord]{}
 	case "all":
 		records = emptyState()
+		// Clearing test history is independent of the administrator's prompt library.
+		records.FingerprintPrompts = previous.FingerprintPrompts
 	default:
 		return jsonError(http.StatusBadRequest, "未知测试类型")
 	}

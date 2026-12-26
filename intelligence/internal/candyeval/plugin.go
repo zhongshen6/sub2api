@@ -226,6 +226,8 @@ var routes = func() []route {
 		{http.MethodPost, "/audio/run", "Test native audio understanding on credentials", withBody(audioRunResponse)},
 		{http.MethodDelete, "/audio/records", "Clear audio test records", clearRecords("audio")},
 		{http.MethodPost, "/fingerprint/run", "Run fingerprint detection on credentials", withBody(fingerprintRunResponse)},
+		{http.MethodPost, "/fingerprint/prompts", "Add a fingerprint prompt", withBody(func(body []byte) managementResponse { return fingerprintPromptLibraryResponse(body, false) })},
+		{http.MethodDelete, "/fingerprint/prompts", "Delete a fingerprint prompt", withBody(func(body []byte) managementResponse { return fingerprintPromptLibraryResponse(body, true) })},
 		{http.MethodGet, "/fingerprint/record", "View a fingerprint detection record", viewRecord("fingerprint")},
 		{http.MethodDelete, "/fingerprint/records", "Clear fingerprint detection records", clearRecords("fingerprint")},
 		{http.MethodPost, "/pelican/run", "Run the pelican test on credentials", withBody(pelicanRunResponse)},
@@ -294,7 +296,7 @@ func stateResponse() managementResponse {
 			Pelicans:     summaries(records.Pelicans[auth.ID]),
 		}
 	}
-	return jsonResponse(http.StatusOK, map[string]any{"credentials": views, "storage_error": storageError, "test_key_configured": true})
+	return jsonResponse(http.StatusOK, map[string]any{"credentials": views, "storage_error": storageError, "test_key_configured": true, "fingerprint_prompts": append([]string{}, records.FingerprintPrompts...)})
 }
 
 func summaries[T interface{ summary() T }](list []T) []T {

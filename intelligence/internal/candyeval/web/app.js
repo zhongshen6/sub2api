@@ -213,6 +213,7 @@ async function load({ refresh = false } = {}) {
     const data = await api(BASE + "/state", { signal: controller.signal });
     if (controller.signal.aborted) return;
     credentials = stateCredentials(data);
+    setFingerprintPromptLibrary(data.fingerprint_prompts);
     for (const a of credentials) if (switching.has(a.id)) a.disabled = switching.get(a.id);
     pruneCredentialCatalog();
     storageError = data.storage_error || "";

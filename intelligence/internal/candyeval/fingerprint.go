@@ -15,7 +15,7 @@ import (
 )
 
 // Each run sends fingerprintTarget challenges, at most that many at once per credential and
-// fingerprintGlobalConcurrency across credentials. A challenge holds its slot through its retries.
+// fingerprintGlobalConcurrency across credentials. Each challenge holds its slot for one request.
 const (
 	fingerprintTarget            = 3
 	fingerprintGlobalConcurrency = 6
@@ -109,7 +109,9 @@ func (r fingerprintRecord) summary() fingerprintRecord {
 
 type fingerprintRunRequest struct {
 	runRequest
-	Concurrency int `json:"concurrency"`
+	Concurrency    int    `json:"concurrency"`
+	PromptMode     string `json:"prompt_mode"`
+	InjectedPrompt string `json:"injected_prompt"`
 }
 
 var fingerprintSlots = make(chan struct{}, fingerprintGlobalConcurrency)
@@ -128,6 +130,12 @@ func fingerprintRunResponse(body []byte) managementResponse {
 	}
 	if req.Concurrency < 1 || req.Concurrency > fingerprintTarget {
 		return jsonError(http.StatusBadRequest, fmt.Sprintf("每凭证并发须为 1–%d", fingerprintTarget))
+	}
+	if req.PromptMode == "" {
+		req.PromptMode = "original"
+	}
+	if !validFingerprintPromptMode(req.PromptMode) || len(req.InjectedPrompt) > fingerprintPromptMaxBytes {
+		return jsonError(http.StatusBadRequest, "题面或附加提示词无效")
 	}
 	return startRuns("fingerprint", req.runRequest, fingerprintTarget,
 		func(id string) {
@@ -155,7 +163,7 @@ func runFingerprint(ctx context.Context, auth credential, req fingerprintRunRequ
 		records.Fingerprints.add(auth.ID, r)
 		_ = saveStateLocked()
 	}()
-	challenges := fingerprintChallenges()
+	challenges := configuredFingerprintChallenges(req.PromptMode, req.InjectedPrompt)
 	type event struct {
 		index  int
 		sample fingerprintSample

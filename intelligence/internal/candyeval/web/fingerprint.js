@@ -3,6 +3,31 @@ const FINGERPRINT_CONFIG = /*FINGERPRINT_CONFIG*/{};
 const fingerprintSelected = new Set();
 const fingerprintExpanded = new Set();
 const fingerprintConcurrency = () => boundedInput("fingerprint-concurrency", FINGERPRINT_CONFIG.requests, FINGERPRINT_CONFIG.requests);
+let fingerprintPromptLibrary = [];
+
+// Store only the selected text in page preferences; the library is shared by
+// the independent service. Polling must preserve a valid selection.
+function setFingerprintPromptLibrary(prompts, preferred = preference("fingerprint-injection", "")) {
+  const next = Array.isArray(prompts) ? prompts.filter(p => typeof p === "string") : [];
+  const select = $("fingerprint-injection");
+  // Do not rebuild an open native select on every background status poll.
+  if (JSON.stringify(next) !== JSON.stringify(fingerprintPromptLibrary)) {
+    fingerprintPromptLibrary = next;
+    select.innerHTML = '<option value="">不注入</option>' + next.map(p => `<option value="${esc(p)}">${esc(p.replace(/\s+/g, " "))}</option>`).join("");
+  }
+  const selected = next.includes(preferred) ? preferred : "";
+  if (select.value !== selected) select.value = selected;
+  if (preferred !== selected || selected !== preference("fingerprint-injection", "")) savePreference("fingerprint-injection", selected);
+  $("fingerprint-prompt-delete").disabled = !select.value || pending;
+}
+
+function changeFingerprintPrompt(text, remove) {
+  return update(remove ? "删除提示词失败" : "新增提示词失败", async () => {
+    const result = await api(BASE + "/fingerprint/prompts", { method: remove ? "DELETE" : "POST", body: { text } });
+    setFingerprintPromptLibrary(result.prompts, remove ? "" : text);
+    if (!remove) $("fingerprint-prompt-dialog").close();
+  });
+}
 
 // The candidate a model name stands for, as fingerprintModelID compares them on the server.
 function fingerprintModelID(model) {
@@ -49,6 +74,8 @@ function renderFingerprintRow(a) {
 }
 
 function renderFingerprint() {
+  $("fingerprint-prompt-add").disabled = pending;
+  $("fingerprint-prompt-delete").disabled = pending || !$("fingerprint-injection").value;
   renderSelection("fingerprint", fingerprintSelected, "测试");
   const selected = selectedCredentials(fingerprintSelected).filter(availableCredential);
   $("fingerprint-cost").textContent = `每个凭证 ${FINGERPRINT_CONFIG.requests} 次请求（失败或数字不足时重试）${selected.length ? ` · 已选 ${selected.length} 个，共 ${FINGERPRINT_CONFIG.requests * selected.length} 次` : ""}`;
@@ -58,7 +85,7 @@ function renderFingerprint() {
 
 function runFingerprint(body) {
   if (!$("fingerprint-toolbar").reportValidity()) return;
-  return startTest("fingerprint", { ...body, model: $("fingerprint-model").value, concurrency: fingerprintConcurrency() });
+  return startTest("fingerprint", { ...body, model: $("fingerprint-model").value, concurrency: fingerprintConcurrency(), prompt_mode: $("fingerprint-prompt-mode").value || "original", injected_prompt: $("fingerprint-injection").value });
 }
 
 function fingerprintResultHTML(r) {
@@ -90,5 +117,26 @@ function initializeFingerprint() {
   $("fingerprint-concurrency").value = fingerprintConcurrency();
   $("fingerprint-model").addEventListener("change", renderFingerprint);
   $("fingerprint-concurrency").addEventListener("change", () => { $("fingerprint-concurrency").value = fingerprintConcurrency(); });
+  $("fingerprint-prompt-mode").value = preference("fingerprint-prompt-mode", "original") === "encoded" ? "encoded" : "original";
+  $("fingerprint-prompt-mode").addEventListener("change", () => savePreference("fingerprint-prompt-mode", $("fingerprint-prompt-mode").value));
+  $("fingerprint-injection").addEventListener("change", () => {
+    savePreference("fingerprint-injection", $("fingerprint-injection").value);
+    $("fingerprint-prompt-delete").disabled = pending || !$("fingerprint-injection").value;
+  });
+  $("fingerprint-prompt-add").addEventListener("click", () => {
+    $("fingerprint-prompt-text").value = "";
+    $("fingerprint-prompt-dialog").showModal();
+    $("fingerprint-prompt-text").focus();
+  });
+  $("fingerprint-prompt-cancel").addEventListener("click", () => $("fingerprint-prompt-dialog").close());
+  $("fingerprint-prompt-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const text = $("fingerprint-prompt-text").value.trim();
+    if (text) return changeFingerprintPrompt(text, false);
+  });
+  $("fingerprint-prompt-delete").addEventListener("click", () => {
+    const text = $("fingerprint-injection").value;
+    if (text && window.confirm("删除所选提示词？")) return changeFingerprintPrompt(text, true);
+  });
   bindCollectionActions({ test: "fingerprint", expanded: fingerprintExpanded, renderRows: renderFingerprint, run: runFingerprint, showDetail: showFingerprintDetail });
 }
