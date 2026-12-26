@@ -172,3 +172,9 @@ issues/
 .vite/
 # 本地闭源插件开发目录及构建产物不进入 Sub2API 仓库
 /plugins/
+
+# Independent diagnostic runtime state and server-only credentials.
+/intelligence/config.json
+/intelligence/data/
+/intelligence/sub2-intelligence
+/intelligence/sub2-intelligence.exe

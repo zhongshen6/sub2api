@@ -1,6 +1,5 @@
 "use strict";
 const BASE = "/v0/management/plugins/cpa-codex-candy-eval";
-const KEY_STORE = "cpa-codex-candy-eval.key";
 const VIEW_STORE = "cpa-codex-candy-eval.view.v1.";
 const DEFAULT_MODEL = "gpt-6.1-sol";
 const DEFAULT_EFFORT = "low";
@@ -28,12 +27,24 @@ const credentialFilter = {
   plan: preference("credential-filter.plan", "all"),
 };
 
-// Authentication and theme come from the existing Sub2API parent session.
-// Provider credentials and administrator tokens never enter this application.
+// Custom-menu embeds provide the existing panel login. The independent backend
+// verifies it with Sub2API and exchanges it for an HttpOnly application session.
+const embedParameters = new URLSearchParams(location.search);
+const embedToken = embedParameters.get("token") || "";
+const embedSessionID = "sub2api-admin-" + (embedParameters.get("user_id") || "session");
+const embedTheme = embedParameters.get("theme");
+// Remove the bearer from the visible URL before rendering results or links.
+if (embedToken) history.replaceState(null, "", location.pathname);
+const readySession = embedToken ? fetch("./api/session", {
+  method: "POST", credentials: "same-origin",
+  headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: embedToken }),
+}).then(async response => {
+  if (!response.ok) throw Object.assign(new Error("请使用管理员账号重新打开降智检查。"), { status: response.status });
+}) : Promise.resolve();
+readySession.catch(() => {});
 function panelValue(name) {
-  const host = window.parent.sub2CandyHost;
-  if (name === "cli-proxy-auth") return { state: { managementKey: host?.sessionID || "" } };
-  if (name === "cli-proxy-theme") return { state: { theme: window.parent.document.documentElement.classList.contains("dark") ? "dark" : "white" } };
+  if (name === "cli-proxy-auth") return { state: { managementKey: embedSessionID } };
+  if (name === "cli-proxy-theme") return { state: { theme: embedTheme === "dark" ? "dark" : "white" } };
   return null;
 }
 
@@ -51,12 +62,18 @@ function panelKey() {
 class AuthError extends Error {}
 
 async function api(path, options = {}) {
-  const host = window.parent.sub2CandyHost;
-  if (!host) throw new Error("请从 Sub2API 侧栏打开降智检查。");
   try {
-    return await host.request(path, options);
+    await readySession;
+    const response = await fetch("./api/dispatch", {
+      method: "POST", credentials: "same-origin", signal: options.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ method: options.method || "GET", path, body: options.body }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw Object.assign(new Error(data.error?.message || data.error || `HTTP ${response.status}`), { status: response.status });
+    return data;
   } catch (err) {
-    if (err.status === 401) throw new AuthError("面板登录已过期，请重新登录。");
+    if (err.status === 401 || err.status === 403) throw new AuthError("管理员登录已过期或无权访问，请从 Sub2API 重新打开此页。");
     throw err;
   }
 }
@@ -268,7 +285,6 @@ function startTest(test, body) {
 function showLogin(message) {
   stopPolling();
   key = "";
-  try { sessionStorage.removeItem(KEY_STORE); } catch (_) {}
   resetCatalogCache();
   credentials = [];
   loadError = storageError = "";
@@ -281,7 +297,6 @@ function showLogin(message) {
   $("login").hidden = false;
   $("login-error").hidden = !message;
   $("login-error").textContent = message || "";
-  $("login-key").focus();
 }
 
 async function start() {
@@ -501,13 +516,6 @@ $("confirm-clear").addEventListener("close", () => {
   update("清空测试记录失败", () => api(BASE + clearPath, { method: "DELETE" }));
 });
 
-$("login-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  key = $("login-key").value.trim();
-  try { sessionStorage.setItem(KEY_STORE, key); } catch (_) {}
-  start();
-});
-
 for (const name of TESTS) {
   $("tab-" + name).addEventListener("click", () => switchTab(name));
   $("tab-" + name).addEventListener("keydown", (e) => {
@@ -544,5 +552,4 @@ for (const [test, selection, submit] of [["candy", candySelected, runCandy], ["f
   });
 }
 key = panelKey();
-if (!key) { try { key = sessionStorage.getItem(KEY_STORE) || ""; } catch (_) {} }
 key ? start() : showLogin("");

@@ -139,7 +139,10 @@ details.problem[open] summary .chev, .row.open .toggle .chev { transform: rotate
 /* Credential lists and history alignment */
 /* Short columns are fixed. Credential, result and model tracks share the rest equally up to their caps;
    any remaining space is spread evenly across the gaps. */
-#candy-panel, #ciallo-panel { --toolbar-columns: 200px 120px 84px minmax(0, 1fr); --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) 56px var(--marks-width) var(--switch-width) var(--action-width); }
+/* All text-answer tests share the same desktop columns and mobile layout. */
+.text-probe-panel { --toolbar-columns: 200px 120px 84px minmax(0, 1fr); --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) 56px var(--marks-width) var(--switch-width) var(--action-width); }
+#ciallo-panel { --rate-label: "命中率"; }
+#audio-panel { --rate-label: "通过率"; }
 #fingerprint-panel { --toolbar-columns: 200px 84px minmax(0, 1fr); --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) minmax(104px, 160px) 84px var(--switch-width) var(--action-width); }
 #pelican-panel { --toolbar-columns: 200px 120px 120px minmax(0, 1fr); --preview-scale: .15; --list-columns: var(--list-checkbox) var(--credential-track) var(--result-track) calc(800px * var(--preview-scale)) var(--switch-width) var(--action-width); }
 .list-head, .list-row, .history-panel { display: grid; grid-template-columns: var(--list-columns); justify-content: space-between; align-items: center; gap: var(--list-gap); padding-inline: var(--list-padding); }
@@ -325,7 +328,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
 /* Feedback and login */
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; color: var(--muted); font-size: 12px; line-height: 20px; margin: 0 4px 10px; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.legend #candy-rate-scope, .legend #ciallo-rate-scope { margin-left: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.legend .rate-scope { margin-left: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
 .login { max-width: 380px; margin: 12vh auto 0; padding: 24px; }
 .login h2 { margin: 0 0 6px; font-size: 17px; }
@@ -372,7 +375,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .credential-filters { order: 1; flex-basis: 100%; }
   .credential-filter { flex: 1 1 0; }
   .rate { display: flex; flex-basis: 100%; align-items: baseline; gap: 5px; white-space: nowrap; }
-  .rate::before { content: "正确率"; color: var(--muted); font-size: 12px; }
+  .rate::before { content: var(--rate-label, "正确率"); color: var(--muted); font-size: 12px; }
   .rate b { font-size: 14px; } .rate small { display: inline; }
 
   .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }

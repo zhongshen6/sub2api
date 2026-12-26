@@ -22,7 +22,6 @@ func RegisterAdminRoutes(
 ) {
 	// 插件 UI 使用短时能力 URL，仅提供经过安装校验的静态资源。
 	v1.GET("/plugin-ui/:token/*path", h.Admin.Plugin.ServeUIAsset)
-	v1.GET("/intelligence-ui", h.Admin.Account.IntelligenceUI)
 
 	admin := v1.Group("/admin")
 	admin.Use(gin.HandlerFunc(adminAuth))
@@ -48,8 +47,9 @@ func RegisterAdminRoutes(
 
 		// 账号管理
 		registerAccountRoutes(admin, h, stepUpAuth)
-		admin.GET("/intelligence/dispatch", h.Admin.Account.IntelligenceDispatch)
-		admin.POST("/intelligence/dispatch", h.Admin.Account.IntelligenceDispatch)
+		admin.GET("/intelligence/accounts", h.Admin.Account.IntelligenceAccounts)
+		admin.GET("/intelligence/models", h.Admin.Account.IntelligenceModels)
+		admin.POST("/intelligence/execute", h.Admin.Account.IntelligenceExecute)
 
 		// 公告管理
 		registerAnnouncementRoutes(admin, h)

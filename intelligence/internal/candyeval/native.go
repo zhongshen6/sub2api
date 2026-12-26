@@ -26,7 +26,7 @@ var nativeCredentials func() ([]NativeCredential, error)
 var nativeExecutor NativeExecutor
 
 // modelDispatch remains replaceable by the original behavioral tests. The
-// production path is exclusively Sub2API's in-process forwarding service.
+// production path calls the independent service's authenticated Sub2API adapter.
 var modelDispatch = executeNativeModel
 
 func executeModel(ctx context.Context, auth credential, model string, body any, headers http.Header) (modelResponse, error) {

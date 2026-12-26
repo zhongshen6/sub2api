@@ -8,56 +8,54 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
-	candyeval "github.com/Wei-Shaw/sub2api/internal/candyeval"
 	"github.com/gin-gonic/gin"
-	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 )
 
-const intelligenceManagementBase = "/v0/management/plugins/cpa-codex-candy-eval"
-
-// Set only by authenticated in-process diagnostics, never by a client header.
-const intelligenceCleanRequestKey = "intelligence_clean_request"
-
-func (s *AccountTestService) initializeIntelligence() error {
-	s.intelligenceOnce.Do(func() {
-		base := strings.TrimSpace(os.Getenv("DATA_DIR"))
-		if base == "" {
-			base = "data"
-		}
-		s.intelligenceErr = candyeval.InitializeNative(filepath.Join(base, "intelligence", "state.json"), s.intelligenceCredentials, s.executeIntelligenceRequest)
-	})
-	return s.intelligenceErr
+// IntelligenceAccount is a secret-free account projection for external diagnostics.
+// Test questions, grading, media adaptation and records belong to that service.
+type IntelligenceAccount struct {
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	Provider       string    `json:"provider"`
+	Source         string    `json:"source"`
+	Email          string    `json:"email,omitempty"`
+	ProviderName   string    `json:"provider_name,omitempty"`
+	PlanType       string    `json:"plan_type,omitempty"`
+	Priority       int       `json:"priority"`
+	Disabled       bool      `json:"disabled"`
+	Unavailable    bool      `json:"unavailable,omitempty"`
+	StatusMessage  string    `json:"status_message,omitempty"`
+	NextRetryAfter time.Time `json:"next_retry_after,omitzero"`
+	CodexProtocol  bool      `json:"codex_protocol"`
 }
 
-func (s *AccountTestService) IntelligenceUI() ([]byte, error) {
-	return candyeval.NativeUI(), nil
+type IntelligenceResponse struct {
+	Body       []byte `json:"body"`
+	StatusCode int    `json:"status_code"`
 }
 
 // Original UI metadata is projected from native accounts without exposing keys,
 // refresh tokens, access tokens, or an alternate account configuration database.
-func (s *AccountTestService) intelligenceCredentials() ([]candyeval.NativeCredential, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+func (s *AccountTestService) IntelligenceAccounts(parent context.Context) ([]IntelligenceAccount, error) {
+	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
 	defer cancel()
 	accounts, err := s.accountRepo.ListByPlatform(ctx, PlatformOpenAI)
 	if err != nil {
 		return nil, err
 	}
-	result := make([]candyeval.NativeCredential, 0, len(accounts))
+	result := make([]IntelligenceAccount, 0, len(accounts))
 	for i := range accounts {
 		account := &accounts[i]
-		entry := candyeval.NativeCredential{
+		entry := IntelligenceAccount{
 			ID: strconv.FormatInt(account.ID, 10), Name: account.Name,
 			Provider: "codex", Source: "auth_files", Email: account.GetCredential("email"),
 			Priority: account.Priority, Disabled: !account.Schedulable,
-			PlanType: account.GetCredential("plan_type"),
+			PlanType:      account.GetCredential("plan_type"),
+			CodexProtocol: account.UsesOpenAICodexProtocol(),
 		}
 		if entry.PlanType == "" {
 			entry.PlanType, _ = account.Extra["plan_type"].(string)
@@ -87,48 +85,26 @@ func (s *AccountTestService) intelligenceCredentials() ([]candyeval.NativeCreden
 
 // Native forwarding owns model mapping, OAuth renewal, proxies and protocol
 // handling. No loopback caller key or plugin-owned provider client is involved.
-func (s *AccountTestService) executeIntelligenceRequest(ctx context.Context, id, model string, body []byte, headers http.Header) (candyeval.NativeResponse, error) {
+func (s *AccountTestService) ExecuteIntelligenceRequest(ctx context.Context, id string, body []byte, headers http.Header) (IntelligenceResponse, error) {
 	accountID, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
-		return candyeval.NativeResponse{StatusCode: 400}, err
+		return IntelligenceResponse{StatusCode: 400}, err
 	}
 	account, err := s.accountRepo.GetByID(ctx, accountID)
 	if err != nil {
-		return candyeval.NativeResponse{StatusCode: 404}, err
+		return IntelligenceResponse{StatusCode: 404}, err
 	}
 	if !account.IsOpenAI() || !account.Schedulable || account.Status != StatusActive {
-		return candyeval.NativeResponse{StatusCode: 400}, fmt.Errorf("account is disabled or unavailable")
+		return IntelligenceResponse{StatusCode: 400}, fmt.Errorf("account is disabled or unavailable")
 	}
 	if s.openaiGatewayService == nil {
-		return candyeval.NativeResponse{StatusCode: 503}, fmt.Errorf("native OpenAI forwarding is unavailable")
-	}
-	// OAuth uses a data-URL audio reference; public Responses API uses the
-	// input_audio data/format object. Keep this adaptation inside diagnostics.
-	if account.UsesOpenAICodexProtocol() {
-		for i, item := range gjson.GetBytes(body, "input").Array() {
-			for j, part := range item.Get("content").Array() {
-				if part.Get("type").String() != "input_audio" || !part.Get("input_audio.data").Exists() {
-					continue
-				}
-				format := part.Get("input_audio.format").String()
-				mime := "audio/wav"
-				if format == "mp3" {
-					mime = "audio/mpeg"
-				}
-				path := fmt.Sprintf("input.%d.content.%d", i, j)
-				body, err = sjson.SetBytes(body, path, map[string]any{"type": "input_audio", "audio_url": "data:" + mime + ";base64," + part.Get("input_audio.data").String()})
-				if err != nil {
-					return candyeval.NativeResponse{StatusCode: 400}, err
-				}
-			}
-		}
+		return IntelligenceResponse{StatusCode: 503}, fmt.Errorf("native OpenAI forwarding is unavailable")
 	}
 	capture := &intelligenceResponseCapture{header: make(http.Header)}
 	c, _ := gin.CreateTestContext(capture)
-	c.Set(intelligenceCleanRequestKey, true)
 	c.Request, err = http.NewRequestWithContext(ctx, http.MethodPost, "/v1/responses", bytes.NewReader(body))
 	if err != nil {
-		return candyeval.NativeResponse{StatusCode: 400}, err
+		return IntelligenceResponse{StatusCode: 400}, err
 	}
 	c.Request.Header = headers.Clone()
 	c.Request.Header.Set("Content-Type", "application/json")
@@ -138,7 +114,7 @@ func (s *AccountTestService) executeIntelligenceRequest(ctx context.Context, id,
 		status = http.StatusOK
 	}
 	if capture.overflow {
-		return candyeval.NativeResponse{StatusCode: 502}, fmt.Errorf("intelligence response exceeds 8 MiB")
+		return IntelligenceResponse{StatusCode: 502}, fmt.Errorf("intelligence response exceeds 8 MiB")
 	}
 	if forwardErr != nil {
 		var failover *UpstreamFailoverError
@@ -147,12 +123,12 @@ func (s *AccountTestService) executeIntelligenceRequest(ctx context.Context, id,
 		} else if status < 400 {
 			status = 502
 		}
-		return candyeval.NativeResponse{StatusCode: status, Body: capture.body.Bytes()}, forwardErr
+		return IntelligenceResponse{StatusCode: status, Body: capture.body.Bytes()}, forwardErr
 	}
 	if status >= 400 {
-		return candyeval.NativeResponse{StatusCode: status}, fmt.Errorf("HTTP %d: %s", status, truncateForLog(capture.body.Bytes(), 500))
+		return IntelligenceResponse{StatusCode: status, Body: capture.body.Bytes()}, fmt.Errorf("HTTP %d: %s", status, truncateForLog(capture.body.Bytes(), 500))
 	}
-	return candyeval.NativeResponse{StatusCode: status, Body: capture.body.Bytes()}, nil
+	return IntelligenceResponse{StatusCode: status, Body: capture.body.Bytes()}, nil
 }
 
 // Only synthetic diagnostic responses are buffered; production request bodies
@@ -180,47 +156,27 @@ func (w *intelligenceResponseCapture) Write(body []byte) (int, error) {
 	return w.body.Write(body)
 }
 
-func (s *AccountTestService) IntelligenceDispatch(ctx context.Context, method, path string, body json.RawMessage) (int, json.RawMessage, error) {
-	if err := s.initializeIntelligence(); err != nil {
-		return 500, nil, err
-	}
-	u, err := url.ParseRequestURI(path)
-	if err != nil || u.IsAbs() || u.Host != "" {
-		return 400, nil, fmt.Errorf("invalid intelligence request path")
-	}
-	if strings.HasPrefix(u.Path, intelligenceManagementBase+"/") {
-		status, result := candyeval.DispatchNative(method, u.Path, u.Query(), body)
-		return status, result, nil
-	}
-	if method != http.MethodGet {
-		return 404, nil, fmt.Errorf("unsupported intelligence operation")
-	}
+// Model discovery uses the same native account clients as account management.
+func (s *AccountTestService) IntelligenceModels(ctx context.Context, accountID string) (json.RawMessage, error) {
 	var result any
-	switch u.Path {
-	case "/v0/management/config":
-		// The native account inventory already includes API accounts. The
-		// original catalog sync therefore needs no provider credentials here.
-		result = map[string]any{"api-keys": []string{}, "native": true}
-	case "/v8/management/config/api-keys":
-		result = map[string]any{"groups": []any{}}
-	case "/v0/management/auth-files/models":
-		id, err := strconv.ParseInt(u.Query().Get("name"), 10, 64)
+	if accountID != "" {
+		id, err := strconv.ParseInt(accountID, 10, 64)
 		if err != nil {
-			return 400, nil, err
+			return nil, err
 		}
 		account, err := s.accountRepo.GetByID(ctx, id)
 		if err != nil || account == nil || !account.IsOpenAI() {
-			return 404, nil, fmt.Errorf("OpenAI account not found")
+			return nil, fmt.Errorf("OpenAI account not found")
 		}
 		models, err := s.FetchOpenAIAccountModels(ctx, account)
 		if err != nil {
-			return 502, nil, err
+			return nil, err
 		}
 		result = map[string]any{"models": models}
-	case "/v1/models":
+	} else {
 		accounts, err := s.accountRepo.ListByPlatform(ctx, PlatformOpenAI)
 		if err != nil {
-			return 500, nil, err
+			return nil, err
 		}
 		ids := make(map[string]bool)
 		data := make([]map[string]string, 0)
@@ -249,9 +205,7 @@ func (s *AccountTestService) IntelligenceDispatch(ctx context.Context, method, p
 			break
 		}
 		result = map[string]any{"data": data}
-	default:
-		return 404, nil, fmt.Errorf("unsupported intelligence resource")
 	}
 	encoded, err := json.Marshal(result)
-	return 200, encoded, err
+	return encoded, err
 }

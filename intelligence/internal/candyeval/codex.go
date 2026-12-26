@@ -33,8 +33,8 @@ type codexReasoning struct {
 	Effort string `json:"effort"`
 }
 
-// Only a test's own explicit instructions are retained, such as SVG output
-// requirements. Empty instructions stay empty through native forwarding.
+// The builder includes only explicit test instructions, such as SVG output
+// requirements. Sub2API then applies its normal account forwarding policies.
 func codexTurn(_ string, model, effort, instructions, prompt string) (codexRequest, http.Header) {
 	request := codexRequest{
 		Model: model, Stream: true, Store: false, Instructions: instructions,

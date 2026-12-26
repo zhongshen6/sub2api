@@ -3,77 +3,76 @@ package admin
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/adminaccess"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
-// This endpoint serves only the original static application, with no user data
-// or capability embedded in it. All operations use the authenticated parent UI.
-func (h *AccountHandler) IntelligenceUI(c *gin.Context) {
-	page, err := h.accountTestService.IntelligenceUI()
+// Every diagnostic capability requires full administrator access, including
+// inventory reads. The independent application never receives provider secrets.
+func allowIntelligence(c *gin.Context) bool {
+	if adminaccess.RestrictedFromContext(c.Request.Context()) != nil {
+		response.Error(c, http.StatusForbidden, "Full administrator access is required")
+		return false
+	}
+	return true
+}
+
+func (h *AccountHandler) IntelligenceAccounts(c *gin.Context) {
+	if !allowIntelligence(c) {
+		return
+	}
+	accounts, err := h.accountTestService.IntelligenceAccounts(c.Request.Context())
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
 	}
-	c.Header("X-Frame-Options", "SAMEORIGIN")
-	c.Header("Cache-Control", "no-store")
-	c.Header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-src 'self' about: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
-	c.Data(http.StatusOK, "text/html; charset=utf-8", page)
+	response.Success(c, accounts)
 }
 
-func (h *AccountHandler) IntelligenceDispatch(c *gin.Context) {
-	// The original all-account inventory is a full-administrator operation. A
-	// restricted key must not gain access through the compatibility envelope.
-	if adminaccess.RestrictedFromContext(c.Request.Context()) != nil {
-		response.Error(c, http.StatusForbidden, "Full administrator access is required")
+func (h *AccountHandler) IntelligenceModels(c *gin.Context) {
+	if !allowIntelligence(c) {
+		return
+	}
+	models, err := h.accountTestService.IntelligenceModels(c.Request.Context(), c.Query("account_id"))
+	if err != nil {
+		response.BadRequest(c, err.Error())
+		return
+	}
+	response.Success(c, models)
+}
+
+// Only account-bound Responses forwarding lives here. Test-specific builders,
+// retry policies, scoring and state remain in the independently deployed app.
+func (h *AccountHandler) IntelligenceExecute(c *gin.Context) {
+	if !allowIntelligence(c) {
 		return
 	}
 	var request struct {
-		Method string          `json:"method" binding:"required"`
-		Path   string          `json:"path" binding:"required,max=2048"`
-		Body   json.RawMessage `json:"body"`
+		AccountID string          `json:"account_id" binding:"required"`
+		Body      json.RawMessage `json:"body" binding:"required"`
+		Headers   http.Header     `json:"headers"`
 	}
-	if c.Request.Method == http.MethodGet {
-		request.Method, request.Path = http.MethodGet, c.Query("path")
-		if request.Path == "" || len(request.Path) > 2048 {
-			response.BadRequest(c, "Invalid intelligence request path")
-			return
-		}
-	} else {
-		if err := c.ShouldBindJSON(&request); err != nil {
-			response.BadRequest(c, "Invalid intelligence request")
-			return
-		}
-	}
-	if request.Method == http.MethodPatch && request.Path == "/v0/management/auth-files/status" {
-		var change struct {
-			Name     string `json:"name"`
-			Disabled bool   `json:"disabled"`
-		}
-		if err := json.Unmarshal(request.Body, &change); err != nil {
-			response.BadRequest(c, "Invalid account update")
-			return
-		}
-		id, err := strconv.ParseInt(change.Name, 10, 64)
-		if err != nil || id <= 0 {
-			response.BadRequest(c, "Invalid account ID")
-			return
-		}
-		// Use the existing admin service so scheduler caches are invalidated in
-		// exactly the same way as the account management scheduling switch.
-		if _, err := h.adminService.SetAccountSchedulable(c.Request.Context(), id, !change.Disabled); err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-		response.Success(c, gin.H{"status_code": 200, "body": gin.H{"status": "ok"}})
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4<<20)
+	if c.ShouldBindJSON(&request) != nil || !json.Valid(request.Body) || strings.TrimSpace(gjson.GetBytes(request.Body, "model").String()) == "" {
+		response.BadRequest(c, "A valid account-bound Responses request is required")
 		return
 	}
-	status, body, err := h.accountTestService.IntelligenceDispatch(c.Request.Context(), request.Method, request.Path, request.Body)
-	if err != nil {
-		body, _ = json.Marshal(gin.H{"error": err.Error()})
+	// Copy only client identity/session hints; forwarding owns authentication and
+	// the upstream URL. Caller-supplied authorization or host headers are ignored.
+	headers := make(http.Header)
+	for _, name := range []string{"User-Agent", "Originator", "Session-Id", "Openai-Beta", "Accept"} {
+		for _, value := range request.Headers.Values(name) {
+			headers.Add(name, value)
+		}
 	}
-	response.Success(c, gin.H{"status_code": status, "body": body})
+	result, err := h.accountTestService.ExecuteIntelligenceRequest(c.Request.Context(), request.AccountID, request.Body, headers)
+	message := ""
+	if err != nil {
+		message = err.Error()
+	}
+	response.Success(c, gin.H{"status_code": result.StatusCode, "body": result.Body, "error": message})
 }

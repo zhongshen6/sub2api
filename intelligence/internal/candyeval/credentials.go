@@ -16,16 +16,17 @@ const (
 )
 
 type credential struct {
-	ID           string `json:"id"`
-	Provider     string `json:"provider"`
-	Source       string `json:"source"`
-	Name         string `json:"name"`
-	BaseURL      string `json:"base_url,omitempty"`
-	ProviderName string `json:"provider_name,omitempty"`
-	Email        string `json:"email,omitempty"`
-	PlanType     string `json:"plan_type,omitempty"`
-	Priority     int    `json:"priority"`
-	Disabled     bool   `json:"disabled"`
+	ID            string `json:"id"`
+	Provider      string `json:"provider"`
+	Source        string `json:"source"`
+	Name          string `json:"name"`
+	BaseURL       string `json:"base_url,omitempty"`
+	ProviderName  string `json:"provider_name,omitempty"`
+	Email         string `json:"email,omitempty"`
+	PlanType      string `json:"plan_type,omitempty"`
+	Priority      int    `json:"priority"`
+	Disabled      bool   `json:"disabled"`
+	CodexProtocol bool   `json:"codex_protocol,omitempty"`
 	// CPA marks enabled credentials unavailable while they cool down, e.g. after exhausting quota.
 	Unavailable    bool      `json:"unavailable,omitempty"`
 	StatusMessage  string    `json:"status_message,omitempty"`

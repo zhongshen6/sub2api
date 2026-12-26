@@ -1,5 +1,4 @@
 export default {
-  intelligenceTitle: 'Intelligence Checks',
   defaultPrompt: 'Default test prompt',
   promptValue: 'Prompt: {prompt}',
   editPrompt: 'Click to edit the default prompt; press Enter to save',

@@ -1,0 +1,8 @@
+{
+  "listen": "127.0.0.1:18321",
+  "sub2_url": "http://127.0.0.1:8080",
+  "admin_key": "SET_SUB2_ADMIN_KEY_ON_SERVER",
+  "public_origin": "https://sub2.nahida.bid",
+  "mount_path": "/intelligence/",
+  "state_file": "data/state.json"
+}

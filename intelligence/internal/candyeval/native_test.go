@@ -41,7 +41,7 @@ func TestNativeOriginalUIIncludesAudioTab(t *testing.T) {
 			t.Fatalf("missing original UI for %s", test)
 		}
 	}
-	if !json.Valid(mockModelResponse("ok")) || !strings.Contains(page, "window.parent.sub2CandyHost") {
-		t.Fatal("native host boundary is missing")
+	if !json.Valid(mockModelResponse("ok")) || !strings.Contains(page, "./api/dispatch") {
+		t.Fatal("independent application boundary is missing")
 	}
 }

@@ -16,9 +16,6 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - name: Original four-check engine race tests
-        working-directory: backend
-        run: go test -race ./internal/candyeval
       - name: Native forwarding and persistent settings
         working-directory: backend
         run: go test -tags unit ./internal/service -run 'Test(CustomGateway|NativeIntelligence|NativeAccountPrompt|UsageAdjustment|ApplyConfiguredUsageAdjustment|AdjustOpenAIUsage|CompareVersions)' -count=1
@@ -81,8 +78,6 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Frontend typecheck and critical vitest
         run: make test-frontend
-      - name: Original Candy UI behavior
-        run: node scripts/test-candy-ui.cjs
 
   golangci-lint:
     runs-on: ubuntu-latest

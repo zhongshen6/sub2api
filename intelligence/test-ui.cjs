@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const webFile = name => fs.readFileSync(path.join(__dirname, '../backend/internal/candyeval/web', name), 'utf8');
+const webFile = name => fs.readFileSync(path.join(__dirname, 'internal/candyeval/web', name), 'utf8');
 const elements = new Map();
 const noticeTimers = new Map();
 const browserStorage = new Map();
@@ -31,7 +31,8 @@ function element(id) {
 }
 const context = vm.createContext({
   TextEncoder, TextDecoder, Uint8Array, Uint32Array, DataView, atob, console, AbortController, AbortSignal, URLSearchParams,
-  location: { host: 'cpa.test' }, navigator: { userAgent: 'test-agent' },
+  location: { host: 'sub2.test', search: '?user_id=12', pathname: '/intelligence/' }, navigator: { userAgent: 'test-agent' },
+  fetch: async () => ({ ok: false, status: 401, json: async () => ({ error: 'Expired login' }) }),
   addEventListener() {},
   Date: class extends Date { static now() { return now; } },
   setTimeout(callback, delay) { const id = ++timerID; noticeTimers.set(id, { callback, delay }); return id; },
@@ -56,16 +57,9 @@ const visible = () => plain(run(`visibleCredentials().map(a => a.id)`));
 const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').update(kind + parts.map(x => '\0' + (x || '').trim()).join('')).digest('hex').slice(0, 12);
 
 (async () => {
-  // The host owns authentication; the original UI must reuse its native session.
-  context.window.parent = {
-    document: { documentElement: { classList: { contains: () => false } } },
-    sub2CandyHost: {
-      sessionID: "native-test-session",
-      request: async () => { throw Object.assign(new Error("Expired login"), { status: 401 }); },
-    },
-  };
+  // The independent service owns authentication; no special parent bridge exists.
   await assert.rejects(run(`api('/test')`), error => error instanceof run(`AuthError`));
-  assert.equal(run(`panelKey()`), "native-test-session");
+  assert.equal(run(`panelKey()`), "sub2api-admin-12");
   for (const input of ['', 'abc', '中文配置', 'a'.repeat(1000)]) {
     assert.equal(await run(`sha256Hex(${JSON.stringify(input)})`), crypto.createHash('sha256').update(input).digest('hex'));
   }

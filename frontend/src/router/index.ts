@@ -561,17 +561,6 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
-    path: '/admin/intelligence',
-    name: 'AdminIntelligence',
-    component: () => import('@/views/admin/IntelligenceView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      title: 'Intelligence Check',
-      titleKey: 'customGateway.intelligenceTitle'
-    }
-  },
-  {
     path: '/admin/announcements',
     name: 'AdminAnnouncements',
     component: () => import('@/views/admin/AnnouncementsView.vue'),

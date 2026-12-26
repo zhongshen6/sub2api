@@ -1,0 +1,42 @@
+name: Independent intelligence checks
+
+on:
+  push:
+    branches: [main]
+    paths: ['intelligence/**', '.github/workflows/intelligence.yml']
+  pull_request:
+    paths: ['intelligence/**', '.github/workflows/intelligence.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: intelligence
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: intelligence/go.mod
+          cache: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      # This module is tested and built independently of the Sub2API release.
+      - run: go test -race -timeout 120s ./...
+      - run: node test-ui.cjs
+      - run: go build -trimpath -ldflags='-s -w' -o sub2-intelligence .
+        env:
+          CGO_ENABLED: '0'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: sub2-intelligence-linux-amd64
+          path: |
+            intelligence/sub2-intelligence
+            intelligence/config.example.json
+            intelligence/sub2-intelligence.service
+            intelligence/README.md

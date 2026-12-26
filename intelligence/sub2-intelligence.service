@@ -1,0 +1,19 @@
+[Unit]
+Description=Independent Sub2API intelligence checks
+After=network.target sub2api.service
+
+[Service]
+User=sub2api
+Group=sub2api
+WorkingDirectory=/opt/sub2-intelligence
+ExecStart=/opt/sub2-intelligence/sub2-intelligence -config /opt/sub2-intelligence/config.json
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/sub2-intelligence/data
+
+[Install]
+WantedBy=multi-user.target

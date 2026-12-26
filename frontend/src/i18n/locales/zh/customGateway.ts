@@ -1,5 +1,4 @@
 export default {
-  intelligenceTitle: '降智检查',
   defaultPrompt: '默认测试提示词',
   promptValue: '提示词：{prompt}',
   editPrompt: '点击修改默认提示词，回车保存',
