@@ -215,7 +215,8 @@ const TIP_TARGETS = "[data-tip], [data-record]";
 let tipTarget = null, tipPoint = null;
 function showTip(target) {
   const rich = !!target.dataset.record;
-  const html = rich ? (target.dataset.textTest === "ciallo" ? cialloTip(target) : candyTip(target)) : esc(target.dataset.tip || target.getAttribute("aria-label"));
+  const textTip = { ciallo: cialloTip, audio: audioTip }[target.dataset.textTest] || candyTip;
+  const html = rich ? textTip(target) : esc(target.dataset.tip || target.getAttribute("aria-label"));
   hideTip();
   if (!html) return;
   const tip = $("tip");

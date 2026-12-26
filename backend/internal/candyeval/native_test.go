@@ -34,9 +34,9 @@ func TestNativeTransportPreservesFourChecks(t *testing.T) {
 	}
 }
 
-func TestNativeOriginalUIHasFourTabs(t *testing.T) {
+func TestNativeOriginalUIIncludesAudioTab(t *testing.T) {
 	page := string(NativeUI())
-	for _, test := range []string{"candy", "ciallo", "fingerprint", "pelican"} {
+	for _, test := range []string{"candy", "ciallo", "fingerprint", "pelican", "audio"} {
 		if !strings.Contains(page, `id="tab-`+test+`"`) || !strings.Contains(page, `id="`+test+`-panel"`) {
 			t.Fatalf("missing original UI for %s", test)
 		}

@@ -7,8 +7,8 @@ const DEFAULT_EFFORT = "low";
 const DEFAULT_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"];
 const HIDDEN_MODEL = (id) => id.toLowerCase().includes("image");
 // Each test has a tab, a panel and controls whose IDs start with its name.
-const TESTS = ["candy", "fingerprint", "pelican", "ciallo"];
-const TEST_LABELS = { candy: "糖果测试", fingerprint: "指纹检测", pelican: "鹈鹕测试", ciallo: "Ciallo 测试" };
+const TESTS = ["candy", "fingerprint", "pelican", "ciallo", "audio"];
+const TEST_LABELS = { candy: "糖果测试", fingerprint: "指纹检测", pelican: "鹈鹕测试", ciallo: "Ciallo 测试", audio: "声音测试" };
 
 let key = "";
 let credentials = [];
@@ -78,8 +78,9 @@ function savePreference(name, value) {
 function fillModels() {
   const ids = [...new Set(catalogCache.models?.ids || [])].sort(compareModels);
   const unsuffixed = ids.filter((id) => !/[()]/.test(id));
-  for (const [id, models] of [["candy-model", ids], ["fingerprint-model", unsuffixed], ["pelican-model", ids], ["ciallo-model", ids]]) {
-    fillSelect(id, models, $(id).value || preference(id, DEFAULT_MODEL), DEFAULT_MODEL);
+  for (const [id, models] of [["candy-model", ids], ["fingerprint-model", unsuffixed], ["pelican-model", ids], ["ciallo-model", ids], ["audio-model", ids]]) {
+    const fallback = id === "audio-model" ? "gpt-6.3-astra" : DEFAULT_MODEL;
+    fillSelect(id, models, $(id).value || preference(id, fallback), fallback);
   }
 }
 // Rows are keyed by credential, and an update patches only the markup that changed, so the rest keeps its
@@ -145,7 +146,7 @@ function rowNode(html) {
 }
 
 function renderPageActions() {
-  $("clear-all").disabled = pending || credentials.every((a) => !a.candies.length && !a.fingerprints.length && !a.pelicans.length && !a.ciallos.length);
+  $("clear-all").disabled = pending || credentials.every((a) => !a.candies.length && !a.fingerprints.length && !a.pelicans.length && !a.ciallos.length && !a.audios.length);
   $("refresh").disabled = pending || refreshing;
   $("refresh").setAttribute("aria-busy", refreshing);
 }
@@ -156,6 +157,7 @@ function render() {
   renderCredentialFilters();
   renderCandy();
   renderCiallo();
+  renderAudio();
   renderFingerprint();
   renderPelican();
 }
@@ -169,7 +171,7 @@ function stopPolling() {
 function stateCredentials(data) {
   const validRecord = (r) => r !== null && typeof r === "object" && !Array.isArray(r);
   if (!Array.isArray(data.credentials) || data.credentials.some((a) => !a || typeof a.id !== "string" || !a.id.trim() ||
-    ["candies", "fingerprints", "pelicans", "ciallos"].some((field) => !Array.isArray(a[field]) || !a[field].every(validRecord)))) {
+    ["candies", "fingerprints", "pelicans", "ciallos", "audios"].some((field) => !Array.isArray(a[field]) || !a[field].every(validRecord)))) {
     throw new Error("服务器返回的测试记录格式无效。");
   }
   return data.credentials;
@@ -203,15 +205,17 @@ async function load({ refresh = false } = {}) {
     const usable = new Set(credentials.filter(usableCredential).map((a) => a.id));
     const answers = new Set(credentials.flatMap((a) => a.candies.map((r) => answerKey(a.id, r))));
     const pages = new Set(credentials.flatMap((a) => a.pelicans.map((r) => pelicanKey(a.id, r.id))));
-    for (const expanded of [candyExpanded, fingerprintExpanded, pelicanExpanded, cialloExpanded]) {
+    for (const expanded of [candyExpanded, fingerprintExpanded, pelicanExpanded, cialloExpanded, audioExpanded]) {
       for (const id of expanded) if (!ids.has(id)) expanded.delete(id);
     }
-    for (const selection of [candySelected, fingerprintSelected, pelicanSelected, cialloSelected]) {
+    for (const selection of [candySelected, fingerprintSelected, pelicanSelected, cialloSelected, audioSelected]) {
       for (const id of selection) if (!usable.has(id)) selection.delete(id);
     }
     for (const id of candyAnswersExpanded) if (!answers.has(id)) candyAnswersExpanded.delete(id);
     const cialloAnswers = new Set(credentials.flatMap((a) => a.ciallos.map((r) => answerKey(a.id, r))));
     for (const id of cialloAnswersExpanded) if (!cialloAnswers.has(id)) cialloAnswersExpanded.delete(id);
+    const audioAnswers = new Set(credentials.flatMap((a) => a.audios.map((r) => answerKey(a.id, r))));
+    for (const id of audioAnswersExpanded) if (!audioAnswers.has(id)) audioAnswersExpanded.delete(id);
     // Failed page loads retry with the next state.
     for (const [key, page] of pelicanPages) if (!pages.has(key) || page instanceof Error) pelicanPages.delete(key);
   } catch (err) {
@@ -268,7 +272,7 @@ function showLogin(message) {
   resetCatalogCache();
   credentials = [];
   loadError = storageError = "";
-  for (const collection of [candySelected, fingerprintSelected, pelicanSelected, cialloSelected, candyExpanded, fingerprintExpanded, pelicanExpanded, cialloExpanded, candyAnswersExpanded, cialloAnswersExpanded, pelicanPages]) collection.clear();
+  for (const collection of [candySelected, fingerprintSelected, pelicanSelected, cialloSelected, audioSelected, candyExpanded, fingerprintExpanded, pelicanExpanded, cialloExpanded, audioExpanded, candyAnswersExpanded, cialloAnswersExpanded, audioAnswersExpanded, pelicanPages]) collection.clear();
   for (const id of notices.keys()) setNotice(id, "");
   hideTip();
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
@@ -423,13 +427,14 @@ function setCredentialFilter(change) {
     credentialFilter[name] = value;
     savePreference("credential-filter." + name, value);
   }
-  for (const selection of [candySelected, fingerprintSelected, pelicanSelected, cialloSelected]) selection.clear();
+  for (const selection of [candySelected, fingerprintSelected, pelicanSelected, cialloSelected, audioSelected]) selection.clear();
   render();
 }
 
 function initializeLayout() {
   $("candy-credentials").innerHTML = credentialCard("candy", ["凭证", "最近一次", "正确率", "最近 20 次"]);
   $("ciallo-credentials").innerHTML = credentialCard("ciallo", ["凭证", "最近一次", "命中率", "最近 20 次"]);
+  $("audio-credentials").innerHTML = credentialCard("audio", ["凭证", "最近一次", "通过率", "最近 20 次"]);
   $("fingerprint-credentials").innerHTML = credentialCard("fingerprint", ["凭证", "归因结果", "测试模型", "测试时间"]);
   $("pelican-credentials").innerHTML = credentialCard("pelican", ["凭证", "最近一次", "画面"]);
   $("notifications").innerHTML = ["flash", "load-error", "catalog-error", "storage-error"].map((id) => `<div id="${id}" class="global-flash" role="alert" hidden><span class="notice-symbol" aria-hidden="true"></span><span class="notice-message"></span><button class="notice-close" type="button" aria-label="隐藏提示" data-tip>${icon("x")}</button></div>`).join("");
@@ -441,6 +446,7 @@ initializeTips();
 initializeCopyButtons();
 initializeCandy();
 initializeCiallo();
+initializeAudio();
 initializeFingerprint();
 initializePelican();
 document.querySelectorAll("[data-icon]").forEach((el) => { el.outerHTML = icon(el.dataset.icon, el.dataset.class); });
@@ -482,7 +488,7 @@ for (const test of TESTS) {
   $(test + "-credential-plan").addEventListener("change", (e) => setCredentialFilter({ plan: e.target.value }));
 }
 
-for (const [id, path] of [["candy-clear", "/candy/records"], ["fingerprint-clear", "/fingerprint/records"], ["pelican-clear", "/pelican/records"], ["ciallo-clear", "/ciallo/records"], ["clear-all", "/records"]]) {
+for (const [id, path] of [["candy-clear", "/candy/records"], ["fingerprint-clear", "/fingerprint/records"], ["pelican-clear", "/pelican/records"], ["ciallo-clear", "/ciallo/records"], ["audio-clear", "/audio/records"], ["clear-all", "/records"]]) {
   $(id).addEventListener("click", () => {
     clearPath = path;
     $("clear-title").textContent = `${$(id).getAttribute("aria-label")}？`;
@@ -514,7 +520,7 @@ for (const name of TESTS) {
 const savedTab = preference("tab", "candy");
 switchTab(TESTS.includes(savedTab) ? savedTab : "candy");
 
-for (const [test, selection, submit] of [["candy", candySelected, runCandy], ["fingerprint", fingerprintSelected, runFingerprint], ["pelican", pelicanSelected, runPelican], ["ciallo", cialloSelected, runCiallo]]) {
+for (const [test, selection, submit] of [["candy", candySelected, runCandy], ["fingerprint", fingerprintSelected, runFingerprint], ["pelican", pelicanSelected, runPelican], ["ciallo", cialloSelected, runCiallo], ["audio", audioSelected, runAudio]]) {
   // Each test keeps its own settings, saved by control after the control normalizes its value.
   $(test + "-toolbar").addEventListener("change", (e) => savePreference(e.target.id, e.target.type === "number" ? e.target.valueAsNumber : e.target.value));
   $(test + "-toolbar").addEventListener("submit", (e) => {

@@ -42,7 +42,37 @@ func TestNativeIntelligenceUsesAccountGateway(t *testing.T) {
 	require.Equal(t, "socks5://127.0.0.1:1080", upstream.lastProxyURL)
 	require.Equal(t, "Bearer oauth-token", upstream.lastReq.Header.Get("Authorization"))
 	require.Contains(t, gjson.GetBytes(upstream.lastBody, "input").Raw, "ciallo")
+	require.Equal(t, "", gjson.GetBytes(upstream.lastBody, "instructions").String())
+	require.Equal(t, int64(1), gjson.GetBytes(upstream.lastBody, "input.#").Int())
 	require.Equal(t, "https://chatgpt.com/backend-api/codex/responses", upstream.lastReq.URL.String())
+}
+
+func TestNativeIntelligenceKeepsAudioAndOmitsDefaultContext(t *testing.T) {
+	for _, passthrough := range []bool{false, true} {
+		name := "normal"
+		if passthrough {
+			name = "passthrough"
+		}
+		t.Run(name, func(t *testing.T) {
+			account := instructionsEchoOAuthAccount(passthrough)
+			upstream := instructionsEchoUpstream(`"native"`)
+			cfg := &config.Config{}
+			cfg.Gateway.ForceCodexCLI = true
+			svc := &AccountTestService{
+				accountRepo:          &intelligenceAccountRepo{account: account},
+				openaiGatewayService: &OpenAIGatewayService{cfg: cfg, httpUpstream: upstream},
+			}
+			// Even a forced Codex client must keep a diagnostic request clean.
+			body := []byte(`{"model":"gpt-6.3-astra","instructions":"","input":[{"role":"user","content":[{"type":"input_text","text":"transcribe"},{"type":"input_audio","input_audio":{"data":"UklGRg==","format":"wav"}}]}],"stream":true,"store":false}`)
+			result, err := svc.executeIntelligenceRequest(context.Background(), "501", "gpt-6.3-astra", body, http.Header{})
+			require.NoError(t, err)
+			require.Equal(t, 200, result.StatusCode)
+			require.Equal(t, "", gjson.GetBytes(upstream.lastBody, "instructions").String())
+			require.Equal(t, int64(1), gjson.GetBytes(upstream.lastBody, "input.#").Int())
+			require.Equal(t, "UklGRg==", gjson.GetBytes(upstream.lastBody, "input.0.content.1.input_audio.data").String())
+			require.False(t, gjson.GetBytes(upstream.lastBody, "tools").Exists())
+		})
+	}
 }
 
 func TestNativeIntelligenceRejectsDisabledAccount(t *testing.T) {

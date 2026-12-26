@@ -47,6 +47,7 @@ func readState(data []byte) (s state, version int, err error) {
 	s.Candies, s.Fingerprints, s.Pelicans = recent(s.Candies), recent(s.Fingerprints), recent(s.Pelicans)
 	// This additive field keeps schema 2 compatible and leaves all old records intact.
 	s.Ciallos = recent(s.Ciallos)
+	s.Audios = recent(s.Audios)
 	return s, version, err
 }
 

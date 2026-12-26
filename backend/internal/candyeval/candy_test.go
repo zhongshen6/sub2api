@@ -64,11 +64,7 @@ func TestCandyRunScope(t *testing.T) {
 			t.Errorf("unpinned or skipped request: %+v", req)
 		}
 		body, _ := sentTurn(payload)
-		reasoning, ok := body["reasoning"].(map[string]any)
-		if !ok {
-			t.Fatalf("missing reasoning payload: %v", body)
-		}
-		if reasoning["effort"] != nil {
+		if body["reasoning"] != nil {
 			t.Error("none sent a reasoning effort")
 		}
 		return mockModelResponse("21"), nil

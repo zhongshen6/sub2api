@@ -21,6 +21,9 @@ import (
 
 const intelligenceManagementBase = "/v0/management/plugins/cpa-codex-candy-eval"
 
+// Set only by authenticated in-process diagnostics, never by a client header.
+const intelligenceCleanRequestKey = "intelligence_clean_request"
+
 func (s *AccountTestService) initializeIntelligence() error {
 	s.intelligenceOnce.Do(func() {
 		base := strings.TrimSpace(os.Getenv("DATA_DIR"))
@@ -99,6 +102,7 @@ func (s *AccountTestService) executeIntelligenceRequest(ctx context.Context, id,
 	}
 	capture := &intelligenceResponseCapture{header: make(http.Header)}
 	c, _ := gin.CreateTestContext(capture)
+	c.Set(intelligenceCleanRequestKey, true)
 	c.Request, err = http.NewRequestWithContext(ctx, http.MethodPost, "/v1/responses", bytes.NewReader(body))
 	if err != nil {
 		return candyeval.NativeResponse{StatusCode: 400}, err

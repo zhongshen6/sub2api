@@ -37,7 +37,7 @@ func TestPelicanRun(t *testing.T) {
 			return json.RawMessage(`{"files":[{"id":"page","provider":"codex"},{"id":"tool","provider":"codex"}]}`), nil
 		}
 		// "none" leaves the effort to CPA.
-		if body, prompt := sentTurn(payload); prompt != variant.Prompt || fixtureValue[map[string]any](body["reasoning"])["effort"] != nil {
+		if body, prompt := sentTurn(payload); prompt != variant.Prompt || body["reasoning"] != nil {
 			t.Errorf("prompt = %q, reasoning = %v", prompt, body["reasoning"])
 		}
 		return answers[fixtureValue[string](fixtureValue[map[string]any](payload)["auth_id"])], nil

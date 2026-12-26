@@ -44,7 +44,7 @@ const context = vm.createContext({
     setItem(key, value) { if (storageBlocked) throw new Error('Storage unavailable'); storageWrites++; browserStorage.set(key, value); },
   },
 });
-let source = ['vendor/markdown-it.min.js', 'vendor/markdown-it-cjk-friendly.min.js', 'vendor/texmath.js', 'vendor/temml.min.js', 'credentials.js', 'catalog.js', 'components.js', 'candy.js', 'ciallo.js', 'fingerprint.js', 'pelican.js', 'app.js']
+let source = ['vendor/markdown-it.min.js', 'vendor/markdown-it-cjk-friendly.min.js', 'vendor/texmath.js', 'vendor/temml.min.js', 'credentials.js', 'catalog.js', 'components.js', 'candy.js', 'text-probe.js', 'ciallo.js', 'audio.js', 'fingerprint.js', 'pelican.js', 'app.js']
   .map(file => webFile(file).split('// Events and initialization.')[0]).join('\n');
 source = source.replace('/*FINGERPRINT_CONFIG*/{}', JSON.stringify({requests:3,aliases:{'gpt-6.1-sol':'gpt-6-astra'}}));
 source = source.replace('/*PELICAN_VARIANTS*/[]', JSON.stringify([{id:'original',label:'原版',prompt:'p'},{id:'all-in-one',label:'多合一版',prompt:'q'}]));
@@ -175,7 +175,7 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
   assert(frame.startsWith('<iframe sandbox="allow-scripts" srcdoc="&lt;script&gt;top.location = &quot;x&quot;'), 'model pages run in an opaque origin, inside their srcdoc');
   assert(run(`pelicanHistory({id:'cred'}, {id:'drawn',time:'2026-09-28T00:00:00Z',model:'m',variant:'all-in-one',status:'failed',error:'e'})`).includes('aria-label="版本 多合一版"'), 'pelican records show their variant');
   const fingerprintRecord = {...historyRecord,id:'fingerprint',status:'completed'};
-  const historyCredential = {id:'history',name:'Test',source:'auth_files',provider:'codex',candies:[historyRecord,{...historyRecord,id:'second'}],ciallos:[],fingerprints:[fingerprintRecord,{...fingerprintRecord,id:'second'}],pelicans:[]};
+  const historyCredential = {id:'history',name:'Test',source:'auth_files',provider:'codex',candies:[historyRecord,{...historyRecord,id:'second'}],ciallos:[],audios:[],fingerprints:[fingerprintRecord,{...fingerprintRecord,id:'second'}],pelicans:[]};
   run(`candyExpanded.add('history'); fingerprintExpanded.add('history')`);
   for (const renderer of ['renderCandyRow','renderFingerprintRow']) {
     const markup = run(`${renderer}(${JSON.stringify(historyCredential)})`);
@@ -198,12 +198,21 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
   const cialloCredential = {...historyCredential, ciallos:[{...historyRecord,answer:'Ciallo～(∠・ω< )⌒☆ <unsafe>'}]};
   run(`cialloExpanded.add('history')`);
   const cialloMarkup = run(`renderCialloRow(${JSON.stringify(cialloCredential)})`);
-  assert(cialloMarkup.includes('命中') && cialloMarkup.includes('data-ciallo-run="history"') && cialloMarkup.includes('ciallo-answer-history'));
+  assert(cialloMarkup.includes('命中') && cialloMarkup.includes('data-text-probe-run="history"') && cialloMarkup.includes('ciallo-answer-history'));
   assert(cialloMarkup.includes('&lt;unsafe&gt;') && !cialloMarkup.includes('<unsafe>'));
   assert.equal((cialloMarkup.match(/<article class="history-card">/g) || []).length, 1);
   assert(run(`renderCialloRow(${JSON.stringify({...cialloCredential,ciallos:[]})})`).includes('暂无记录'));
   run(`switchTab('ciallo')`);
   assert.equal(element('ciallo-panel').hidden, false);
+  // Audio reuses the same history UI, but failed requests lower its pass rate.
+  run(`audioExpanded.add('history')`);
+  const audioCredential = {...historyCredential, audios:[{...historyRecord,model:'gpt-6.3-astra',answer:'lantern 42',status:'correct'},{...historyRecord,id:'audio-failed',model:'gpt-6.3-astra',status:'failed',error:'HTTP 400'}]};
+  element('audio-model').value = 'gpt-6.3-astra';
+  element('audio-effort').value = historyRecord.effort || 'none';
+  const audioMarkup = run(`audioProbe.renderRow(${JSON.stringify(audioCredential)})`);
+  assert(audioMarkup.includes('50%') && audioMarkup.includes('HTTP 400') && audioMarkup.includes('audio-answer-history'));
+  run(`switchTab('audio')`);
+  assert.equal(element('audio-panel').hidden, false);
   assert.equal(element('candy-panel').hidden, true);
   run(`switchTab('candy')`);
   run(`credentials = ${JSON.stringify([
@@ -269,7 +278,7 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
     {id:'codex',source:'auth_files',provider:'codex'},
     {id:'claude',source:'ai_providers',provider:'claude'},
     {id:'config',source:'ai_providers',provider:'codex'}
-  ].map(a => ({...a, candies:[], fingerprints:[], pelicans:[], ciallos:[]})); renderCredentialFilters(); candySelected.add('claude'); candySelected.add('codex')`);
+  ].map(a => ({...a, candies:[], fingerprints:[], pelicans:[], ciallos:[], audios:[]})); renderCredentialFilters(); candySelected.add('claude'); candySelected.add('codex')`);
   assert(element('candy-credential-type').innerHTML.startsWith('<option value="all">全部凭证'));
   assert.equal(element('candy-credential-type').value, 'auth_files:codex');
   assert.deepEqual(plain(run(`selectedCredentials(candySelected).map(a => a.id)`)), ['codex']);
@@ -430,7 +439,7 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
   run(`setNotice('flash', 'Started', 'info')`);
   assert.equal(element('flash').role, 'status');
 
-  const validState = {credentials:[{id:'valid-state',name:'Test',source:'auth_files',provider:'codex',candies:[],fingerprints:[],pelicans:[],ciallos:[]}],storage_error:''};
+  const validState = {credentials:[{id:'valid-state',name:'Test',source:'auth_files',provider:'codex',candies:[],fingerprints:[],pelicans:[],ciallos:[],audios:[]}],storage_error:''};
   run(`resetCatalogCache(); let finishModels, finishSync, modelsStarted, syncStarted;
     const modelsWaiting = new Promise(resolve => {modelsStarted=resolve});
     const syncWaiting = new Promise(resolve => {syncStarted=resolve});

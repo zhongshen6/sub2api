@@ -69,6 +69,10 @@ func executeNativeModel(ctx context.Context, auth credential, model string, body
 		return modelResponse{}, err
 	}
 	response, err := nativeExecutor(ctx, auth.ID, model, bytes.TrimSpace(request.Bytes()), headers.Clone())
+	// HTTP failures are failures even when a transport forgets to set err.
+	if err == nil && (response.StatusCode < 200 || response.StatusCode >= 300) {
+		err = fmt.Errorf("HTTP %d: %s", response.StatusCode, truncate(string(response.Body), 500))
+	}
 	if err != nil {
 		if response.StatusCode == http.StatusRequestTimeout || response.StatusCode >= 500 {
 			err = retryableError{err}

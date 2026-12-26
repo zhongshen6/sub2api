@@ -16,7 +16,7 @@ import (
 
 const (
 	pluginID      = "cpa-codex-candy-eval"
-	pluginVersion = "0.4.4-ciallo.1"
+	pluginVersion = "0.4.4-audio.1"
 	ABIVersion    = 1
 	// rpcSchemaVersion is the version of CPA's plugin RPC contract, not of the state file.
 	rpcSchemaVersion = 6
@@ -72,6 +72,12 @@ var candyScript string
 //go:embed web/ciallo.js
 var cialloScript string
 
+//go:embed web/text-probe.js
+var textProbeScript string
+
+//go:embed web/audio.js
+var audioScript string
+
 //go:embed web/fingerprint.js
 var fingerprintScript string
 
@@ -97,6 +103,8 @@ var uiHTML = func() []byte {
 		"/*COMPONENTS_SCRIPT*/", componentsScript,
 		"/*CANDY_SCRIPT*/", candyScript,
 		"/*CIALLO_SCRIPT*/", cialloScript,
+		"/*TEXT_PROBE_SCRIPT*/", textProbeScript,
+		"/*AUDIO_SCRIPT*/", audioScript,
 		"/*FINGERPRINT_SCRIPT*/", fingerprint,
 		"/*PELICAN_SCRIPT*/", pelican,
 		"/*APP_SCRIPT*/", appScript,
@@ -214,6 +222,8 @@ var routes = func() []route {
 		{http.MethodDelete, "/candy/records", "Clear candy test records", clearRecords("candy")},
 		{http.MethodPost, "/ciallo/run", "Run the Ciallo test on credentials", withBody(cialloRunResponse)},
 		{http.MethodDelete, "/ciallo/records", "Clear Ciallo test records", clearRecords("ciallo")},
+		{http.MethodPost, "/audio/run", "Test native audio understanding on credentials", withBody(audioRunResponse)},
+		{http.MethodDelete, "/audio/records", "Clear audio test records", clearRecords("audio")},
 		{http.MethodPost, "/fingerprint/run", "Run fingerprint detection on credentials", withBody(fingerprintRunResponse)},
 		{http.MethodGet, "/fingerprint/record", "View a fingerprint detection record", viewRecord("fingerprint")},
 		{http.MethodDelete, "/fingerprint/records", "Clear fingerprint detection records", clearRecords("fingerprint")},
@@ -253,6 +263,7 @@ type credentialView struct {
 	Running      *progress           `json:"running,omitempty"`
 	Candies      []candyRecord       `json:"candies"`
 	Ciallos      []candyRecord       `json:"ciallos"`
+	Audios       []candyRecord       `json:"audios"`
 	Fingerprints []fingerprintRecord `json:"fingerprints"`
 	Pelicans     []pelicanRecord     `json:"pelicans"`
 }
@@ -277,6 +288,7 @@ func stateResponse() managementResponse {
 			Running:      running[auth.ID],
 			Candies:      append([]candyRecord{}, records.Candies[auth.ID]...),
 			Ciallos:      append([]candyRecord{}, records.Ciallos[auth.ID]...),
+			Audios:       append([]candyRecord{}, records.Audios[auth.ID]...),
 			Fingerprints: summaries(records.Fingerprints[auth.ID]),
 			Pelicans:     summaries(records.Pelicans[auth.ID]),
 		}

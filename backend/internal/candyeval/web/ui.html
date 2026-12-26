@@ -30,6 +30,7 @@
           <button id="tab-fingerprint" class="tab" role="tab" aria-selected="false" aria-controls="fingerprint-panel" tabindex="-1" type="button">指纹检测</button>
           <button id="tab-pelican" class="tab" role="tab" aria-selected="false" aria-controls="pelican-panel" tabindex="-1" type="button">画鹈鹕</button>
           <button id="tab-ciallo" class="tab" role="tab" aria-selected="false" aria-controls="ciallo-panel" tabindex="-1" type="button">Ciallo</button>
+          <button id="tab-audio" class="tab" role="tab" aria-selected="false" aria-controls="audio-panel" tabindex="-1" type="button">声音测试</button>
         </div>
         <div class="page-actions">
           <button id="clear-all" type="button" aria-label="清空全部测试记录" data-tip disabled><i data-icon="trash-2"></i></button>
@@ -83,6 +84,24 @@
           <span id="ciallo-rate-scope"></span>
         </div>
         <section id="ciallo-credentials" class="card"></section>
+      </section>
+      <section id="audio-panel" role="tabpanel" aria-labelledby="tab-audio" hidden>
+        <div class="panel-intro">
+          <p>向所选账号和模型发送一段内置 WAV 语音并要求转写，识别出关键词和数字才算通过。请求不携带历史消息或工具；HTTP 400 等错误、流中报错、空回复均不通过。</p>
+        </div>
+        <form id="audio-toolbar" class="card toolbar">
+          <label class="field"><span class="field-label">模型</span><span class="native-select"><select id="audio-model"></select></span></label>
+          <label class="field"><span class="field-label">推理强度</span><span class="native-select"><select id="audio-effort"></select></span></label>
+          <label class="field"><span class="field-label">每凭证次数</span><input id="audio-runs" class="mono" type="number" min="1" max="10" step="1" value="1" required></label>
+          <button id="audio-run-batch" class="btn" type="submit" disabled>测试全部</button>
+        </form>
+        <div class="legend">
+          <span><i data-icon="circle-check" data-class="mark ok"></i>识别通过</span>
+          <span><i data-icon="circle-x" data-class="mark bad"></i>内容不符</span>
+          <span><i data-icon="circle-alert" data-class="mark err"></i>请求失败</span>
+          <span id="audio-rate-scope"></span>
+        </div>
+        <section id="audio-credentials" class="card"></section>
       </section>
       <section id="fingerprint-panel" role="tabpanel" aria-labelledby="tab-fingerprint" hidden>
         <div class="panel-intro">
@@ -159,7 +178,9 @@
   <script>/*CATALOG_SCRIPT*/</script>
   <script>/*COMPONENTS_SCRIPT*/</script>
   <script>/*CANDY_SCRIPT*/</script>
+  <script>/*TEXT_PROBE_SCRIPT*/</script>
   <script>/*CIALLO_SCRIPT*/</script>
+  <script>/*AUDIO_SCRIPT*/</script>
   <script>/*FINGERPRINT_SCRIPT*/</script>
   <script>/*PELICAN_SCRIPT*/</script>
   <script>/*APP_SCRIPT*/</script>
