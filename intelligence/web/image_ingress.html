@@ -23,7 +23,7 @@
 </head>
 <body>
 <main id="app" hidden>
-  <header><div><h1>请求去图</h1><div class="muted">清理历史图片，并在最后一条用户消息末尾追加提示词</div></div><div class="toolbar"><select id="days"><option value="1">今天</option><option value="3">近 3 天</option><option value="7">近 7 天</option></select><button id="refresh">刷新</button></div></header>
+  <header><div><h1>请求去图</h1><div class="muted">保留当前用户图片，工具返回只保留最新三张图片；可在最后一条用户消息末尾追加提示词</div></div><div class="toolbar"><select id="days"><option value="1">今天</option><option value="3">近 3 天</option><option value="7">近 7 天</option></select><button id="refresh">刷新</button></div></header>
   <section class="grid">
     <div class="metric"><span class="muted">请求数</span><b id="requests">—</b></div><div class="metric"><span class="muted">正在处理</span><b id="active">—</b></div><div class="metric"><span class="muted">原始 JSON</span><b id="before">—</b></div><div class="metric"><span class="muted">处理后 JSON</span><b id="after">—</b></div>
     <div class="metric"><span class="muted">去除图片</span><b id="images">—</b></div><div class="metric"><span class="muted">追加提示词</span><b id="prompts">—</b></div><div class="metric"><span class="muted">平均处理耗时</span><b id="filter">—</b></div><div class="metric"><span class="muted">最大处理耗时</span><b id="max-filter">—</b></div>

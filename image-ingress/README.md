@@ -1,12 +1,15 @@
 # Shared request image ingress
 
-Canonical source: /home/ye/request-image-ingress in WSL. Build once; deploy the
+Canonical source: image-ingress/ in the Sub2API custom repository. Build once; deploy the
 identical Linux amd64 binary to the router and Hong Kong host. Ports, origins,
 spill directories and optional diagnostics are runtime flags, not source forks.
 
 Pipeline: receive identity/gzip/zstd, decode incrementally, parse JSON by turn,
 replace historical typed images with text markers, stream cleaned JSON to the
-local API. The last user message and subsequent typed tool images are retained.
+local API. The last user message's own images are retained. Only the latest
+three typed tool images in the current turn are retained across all tool results;
+earlier tool images are replaced with text markers. Anthropic tool_result images
+inside the last user message share the same three-image allowance.
 Responses, Chat Completions and Messages endpoints use this policy for all models.
 Opaque reasoning, compaction, text, tool arguments and other fields are untouched.
 WebSocket frames, management routes and uploads pass through without cleaning.

@@ -7,6 +7,9 @@ import (
 	"io"
 )
 
+const currentToolImageLimit = 3
+const imagePolicy = "history_images_to_text_except_last_user_and_latest_3_tool_images"
+
 type streamReport struct {
 	imageReport
 	memoryPeak, diskBytes, movedBytes, copiedBytes int64
@@ -113,6 +116,22 @@ func transformWithPrompt(source io.Reader, destination io.Writer, dir string, me
 	}
 	commit := func(boundary int64, final bool) error {
 		cursor := raw.start
+		toolImageCutoff := boundary
+		if final {
+			// Resolve the last three across the entire current tool sequence.
+			// Last-user attachments do not consume this tool-image allowance.
+			kept := 0
+			for i := len(s.images) - 1; i >= 0; i-- {
+				span := s.images[i]
+				if span.end <= boundary && span.tool && (s.lastUser < 0 || span.message >= s.lastUser) {
+					toolImageCutoff = span.start
+					kept++
+					if kept == currentToolImageLimit {
+						break
+					}
+				}
+			}
+		}
 		insertion, shouldInsert := promptInsertionFor(s, path, prompt)
 		inserted := false
 		writePrompt := func() error {
@@ -142,7 +161,8 @@ func transformWithPrompt(source io.Reader, destination io.Writer, dir string, me
 					return err
 				}
 			}
-			if final && (span.message == s.lastUser || (span.tool && (s.lastUser < 0 || span.message >= s.lastUser))) {
+			if final && ((!span.tool && span.message == s.lastUser) ||
+				(span.tool && (s.lastUser < 0 || span.message >= s.lastUser) && span.start >= toolImageCutoff)) {
 				continue
 			}
 			if e := retain(cursor, span.start); e != nil {

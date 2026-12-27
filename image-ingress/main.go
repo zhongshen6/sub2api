@@ -170,8 +170,9 @@ func handlerWithRuntime(target *url.URL, dir string, transport http.RoundTripper
 			json.NewEncoder(w).Encode(map[string]any{
 				"build": buildID, "archive_enabled": archive != nil,
 				"traffic_stats_enabled": traffic != nil,
-				"ok":                    true, "model": "all", "policy": "history_images_to_text_except_last_user",
-				"streaming": true, "memory_threshold_bytes": runtime.MemoryMiB << 20,
+				"ok":                    true, "model": "all", "policy": imagePolicy,
+				"current_tool_image_limit": currentToolImageLimit,
+				"streaming":                true, "memory_threshold_bytes": runtime.MemoryMiB << 20,
 				"active": stats.active.Load(), "requests": stats.requests.Load(),
 				"rewritten": stats.changed.Load(), "images_removed": stats.images.Load(),
 				"before_bytes": stats.before.Load(), "after_bytes": stats.after.Load(),
@@ -369,7 +370,7 @@ func main() {
 		s.Shutdown(c)
 		close(done)
 	}()
-	log.Printf("started listen=%s model=all streaming=true memory_mib=%d policy=history_images_to_text_except_last_user", *listen, runtime.MemoryMiB)
+	log.Printf("started listen=%s model=all streaming=true memory_mib=%d policy=%s", *listen, runtime.MemoryMiB, imagePolicy)
 	log.Printf("archive enabled=%t threshold=%d max_bytes=%d days=%d", archive != nil, *archiveThreshold, *archiveMaxBytes, *archiveDays)
 	if err = s.ListenAndServe(); errors.Is(err, http.ErrServerClosed) {
 		<-done

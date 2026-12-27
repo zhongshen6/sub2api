@@ -57,7 +57,8 @@ func serveControl(w http.ResponseWriter, r *http.Request, settings *runtimeSetti
 	case "/_image_ingress_control/health":
 		runtime := settings.snapshot()
 		json.NewEncoder(w).Encode(map[string]any{
-			"ok": true, "build": buildID, "policy": "history_images_to_text_except_last_user",
+			"ok": true, "build": buildID, "policy": imagePolicy,
+			"current_tool_image_limit": currentToolImageLimit,
 			"append_prompt_enabled":    runtime.AppendPromptEnabled,
 			"append_prompt_configured": runtime.AppendPrompt != "",
 			"memory_mib":               runtime.MemoryMiB,
