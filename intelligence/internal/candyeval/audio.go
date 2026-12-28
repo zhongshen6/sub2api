@@ -5,6 +5,8 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -79,10 +81,75 @@ func evaluateAudio(ctx context.Context, auth credential, model, effort string) c
 	switch {
 	case err != nil:
 		r.Status, r.Error = "failed", truncate(err.Error(), 500)
+		r.AudioUnsupported = explicitAudioUnsupported(err)
 	case audioRecognized(out.Answer):
 		r.Status = "correct"
 	default:
 		r.Status = "wrong"
 	}
 	return r
+}
+
+type audioRequestError struct {
+	status int
+	cause  error
+}
+
+func (e audioRequestError) Error() string { return e.cause.Error() }
+func (e audioRequestError) Unwrap() error { return e.cause }
+
+// A malformed probe, a rate limit or an outage must never disable an account.
+func explicitAudioUnsupported(err error) bool {
+	var response audioRequestError
+	if !errors.As(err, &response) || (response.status != 400 && response.status != 422) {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "audio") && (strings.Contains(message, "does not support") ||
+		strings.Contains(message, "not supported") || strings.Contains(message, "unsupported audio") ||
+		strings.Contains(message, "audio is unsupported"))
+}
+
+// RunAutomaticAudio shares manual-test exclusion, grading, history and shutdown.
+func RunAutomaticAudio(ctx context.Context, account NativeCredential, model string) (AudioCheckResult, error) {
+	mu.Lock()
+	if running[account.ID] != nil || runCtx.Err() != nil {
+		mu.Unlock()
+		return AudioCheckResult{}, fmt.Errorf("account is busy or checks are stopping")
+	}
+	child, cancel := context.WithCancel(ctx)
+	p := &progress{Test: "audio", Model: model, Total: 1, cancel: cancel}
+	running[account.ID] = p
+	tasks.Add(1)
+	mu.Unlock()
+	defer tasks.Done()
+	defer cancel()
+	defer func() { mu.Lock(); delete(running, account.ID); mu.Unlock() }()
+	r := evaluateAudio(child, account, model, "low")
+	if child.Err() != nil {
+		return AudioCheckResult{}, child.Err()
+	}
+	r.Automatic = true
+	mu.Lock()
+	records.Audios.add(account.ID, r)
+	p.Done = 1
+	err := saveStateLocked()
+	mu.Unlock()
+	// A grading result must be durable before automation changes scheduling.
+	if err != nil {
+		return AudioCheckResult{}, err
+	}
+	return AudioCheckResult{RecordID: r.ID, Status: r.Status, Error: r.Error,
+		Answer: r.Answer, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
+		DefiniteFailure: r.Status == "wrong" || r.AudioUnsupported}, nil
+}
+
+type AudioCheckResult struct {
+	RecordID        string `json:"record_id"`
+	Status          string `json:"status"`
+	Error           string `json:"error,omitempty"`
+	Answer          string `json:"answer,omitempty"`
+	InputTokens     int64  `json:"input_tokens"`
+	OutputTokens    int64  `json:"output_tokens"`
+	DefiniteFailure bool   `json:"definite_failure"`
 }

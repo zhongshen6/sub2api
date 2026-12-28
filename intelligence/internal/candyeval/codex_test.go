@@ -8,7 +8,7 @@ import (
 
 func TestCodexTurnIsCleanAndIndependent(t *testing.T) {
 	request, headers := codexTurn("auth", "gpt-6.3-astra", "low", "", "ciallo")
-	if len(request.Input) != 1 || request.Input[0].Role != "user" || request.Input[0].Content[0].Text != "ciallo" || request.Instructions != "" {
+	if len(request.Input) != 1 || request.Input[0].Role != "user" || request.Input[0].Content[0].Text != "ciallo" || request.Instructions != defaultTestInstructions {
 		t.Fatalf("test includes unrelated context: %+v", request)
 	}
 	encoded, _ := json.Marshal(request)
@@ -27,7 +27,7 @@ func TestCodexTurnIsCleanAndIndependent(t *testing.T) {
 
 func TestCodexTurnKeepsOnlyExplicitInstructions(t *testing.T) {
 	request, _ := codexTurn("auth", "m", "", "Return SVG only.", "draw")
-	if request.Instructions != "Return SVG only." || len(request.Input) != 1 {
+	if request.Instructions != defaultTestInstructions+"\nReturn SVG only." || len(request.Input) != 1 {
 		t.Fatalf("explicit test instruction changed: %+v", request)
 	}
 }

@@ -1,3 +1,9 @@
+/* Keep the automatic check history usable inside narrow custom-menu embeds. */
+.automatic-history { overflow-x: auto; }
+.automatic-history table { width: 100%; border-collapse: collapse; }
+.automatic-history th, .automatic-history td { padding: 12px 16px; text-align: left; vertical-align: top; }
+.automatic-history td:last-child { max-width: 32rem; overflow-wrap: anywhere; }
+
 /* Layout */
 :root {
   /* Content stays within CPAMP's 1280px .container width so wide screens don't spread the list apart. */

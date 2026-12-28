@@ -45,7 +45,7 @@ const context = vm.createContext({
     setItem(key, value) { if (storageBlocked) throw new Error('Storage unavailable'); storageWrites++; browserStorage.set(key, value); },
   },
 });
-let source = ['vendor/markdown-it.min.js', 'vendor/markdown-it-cjk-friendly.min.js', 'vendor/texmath.js', 'vendor/temml.min.js', 'credentials.js', 'catalog.js', 'components.js', 'candy.js', 'text-probe.js', 'ciallo.js', 'audio.js', 'fingerprint.js', 'pelican.js', 'app.js']
+let source = ['vendor/markdown-it.min.js', 'vendor/markdown-it-cjk-friendly.min.js', 'vendor/texmath.js', 'vendor/temml.min.js', 'credentials.js', 'catalog.js', 'components.js', 'candy.js', 'text-probe.js', 'ciallo.js', 'audio.js', 'automatic.js', 'fingerprint.js', 'pelican.js', 'app.js']
   .map(file => webFile(file).split('// Events and initialization.')[0]).join('\n');
 source = source.replace('/*FINGERPRINT_CONFIG*/{}', JSON.stringify({requests:3,aliases:{'gpt-6.1-sol':'gpt-6-astra'}}));
 source = source.replace('/*PELICAN_VARIANTS*/[]', JSON.stringify([{id:'original',label:'原版',prompt:'p'},{id:'all-in-one',label:'多合一版',prompt:'q'}]));
@@ -486,6 +486,7 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
   run(`var statusServer = ${JSON.stringify(validState)}, statusCalls = [];
     api = async (path, options = {}) => {
       if (path.endsWith('/state')) return JSON.parse(JSON.stringify(statusServer));
+      if (path.endsWith('/automatic-audio')) return {enabled:false,entries:[]};
       statusCalls.push([path, options.method, options.body]);
       if (!options.body.disabled) throw new Error('Denied');
       statusServer.credentials[0].disabled = true;
@@ -498,7 +499,7 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
   await run(`setCredentialEnabled('valid-state', true)`);
   assert.equal(run(`credentials[0].disabled`), true, 'a rejected change must reload the CPA state');
   assert(element('flash .notice-message').textContent.includes('启用凭证失败：Denied'));
-  run(`let finishStatus; api = (path) => path.endsWith('/state') ? Promise.resolve(JSON.parse(JSON.stringify(statusServer)))
+  run(`let finishStatus; api = (path) => path.endsWith('/automatic-audio') ? Promise.resolve({enabled:false,entries:[]}) : path.endsWith('/state') ? Promise.resolve(JSON.parse(JSON.stringify(statusServer)))
     : new Promise(resolve => { finishStatus = () => { statusServer.credentials[0].disabled = false; resolve({status:'ok'}); }; })`);
   const enabling = run(`setCredentialEnabled('valid-state', true)`);
   assert.equal(run(`pending`), false, 'switching one credential must not lock the page');
@@ -516,5 +517,15 @@ const stableID = (kind, parts) => kind + ':' + crypto.createHash('sha256').updat
   assert.equal(element('app').hidden, true);
   assert.equal(element('login-error').textContent, 'Expired');
   assert(!element('fingerprint-rows').innerHTML.includes('data-fingerprint-run'));
+  // The new tab reuses navigation, escapes metadata and changes only the server switch.
+  run(`switchTab('automatic'); automaticAudio={enabled:false,entries:[{at:'2026-12-28T00:00:00Z',account_id:'7',name:'<script>bad</script>',action:'disabled',result:{input_tokens:69,output_tokens:8,answer:'<unsafe>'}}]}; renderAutomaticAudio()`);
+  assert.equal(element('automatic-panel').hidden, false);
+  assert.equal(element('audio-panel').hidden, true);
+  assert(element('automatic-rows').innerHTML.includes('&lt;script&gt;'));
+  assert(!element('automatic-rows').innerHTML.includes('<script>'));
+  run(`let automaticCalls=[]; api=async (path,options)=>{automaticCalls.push([path,options]);return {enabled:options.body.enabled,entries:[]}}; initializeAutomaticAudio()`);
+  await element('automatic-enabled').listeners.change({target:{checked:true}});
+  assert.equal(run(`automaticAudio.enabled`),true);
+  assert.deepEqual(plain(run(`automaticCalls[0]`)),['/v0/management/plugins/cpa-codex-candy-eval/automatic-audio',{method:'POST',body:{enabled:true}}]);
   console.log('UI checks passed: identities, filters, plans, enable switches, catalog recovery, fingerprint detection results and controls, refresh, login reset, notices, metrics.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

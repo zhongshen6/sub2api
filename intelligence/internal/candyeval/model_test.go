@@ -199,7 +199,7 @@ func TestExecuteModel(t *testing.T) {
 				case "host.model.execute_stream":
 					p := fixtureValue[map[string]any](payload)
 					if p["entry_protocol"] != "openai-response" || p["exit_protocol"] != "openai-response" || p["stream"] != true ||
-						p["auth_id"] != "a" || p["forced_provider"] != "claude" || string(fixtureValue[[]byte](p["body"])) != `{"input":"<q>"}` ||
+						p["auth_id"] != "a" || p["forced_provider"] != "claude" || string(fixtureValue[[]byte](p["body"])) != `{"input":"<q>","instructions":"Follow the user's instructions."}` ||
 						fixtureValue[http.Header](p["headers"]).Get("Originator") != "codex-tui" {
 						t.Errorf("request = %v, body = %s", p, p["body"])
 					}
@@ -232,12 +232,12 @@ func TestExecuteModel(t *testing.T) {
 		hostCall = func(string, any) (json.RawMessage, error) {
 			return nil, &EnvelopeError{Code: "upstream", Message: "busy", HTTPStatus: status}
 		}
-		if _, err := executeModel(context.Background(), auth, "m", nil, nil); err == nil || errors.As(err, new(retryableError)) != retryable {
+		if _, err := executeModel(context.Background(), auth, "m", map[string]string{}, nil); err == nil || errors.As(err, new(retryableError)) != retryable {
 			t.Fatalf("rejected with %d: err=%v", status, err)
 		}
 	}
 	hostCall = func(string, any) (json.RawMessage, error) { panic("host down") }
-	if _, err := executeModel(context.Background(), auth, "m", nil, nil); err == nil || errors.As(err, new(retryableError)) {
+	if _, err := executeModel(context.Background(), auth, "m", map[string]string{}, nil); err == nil || errors.As(err, new(retryableError)) {
 		t.Fatal("host panic was not reported as final")
 	}
 	hostCall = func(string, any) (json.RawMessage, error) {

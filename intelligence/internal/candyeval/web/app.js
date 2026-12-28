@@ -7,6 +7,7 @@ const DEFAULT_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"];
 const HIDDEN_MODEL = (id) => id.toLowerCase().includes("image");
 // Each test has a tab, a panel and controls whose IDs start with its name.
 const TESTS = ["candy", "fingerprint", "pelican", "ciallo", "audio"];
+const NAV_TABS = [...TESTS, "automatic"];
 const TEST_LABELS = { candy: "糖果测试", fingerprint: "指纹检测", pelican: "鹈鹕测试", ciallo: "Ciallo 测试", audio: "声音测试" };
 
 let key = "";
@@ -213,6 +214,8 @@ async function load({ refresh = false } = {}) {
     const data = await api(BASE + "/state", { signal: controller.signal });
     if (controller.signal.aborted) return;
     credentials = stateCredentials(data);
+    try { await loadAutomaticAudio(); }
+    catch (error) { if (error instanceof AuthError) throw error; setNotice("flash", "读取自动检查状态失败：" + error.message); }
     setFingerprintPromptLibrary(data.fingerprint_prompts);
     for (const a of credentials) if (switching.has(a.id)) a.disabled = switching.get(a.id);
     pruneCredentialCatalog();
@@ -321,7 +324,7 @@ function setMasked(masked) {
   }
 }
 function switchTab(name) {
-  for (const test of TESTS) {
+  for (const test of NAV_TABS) {
     const active = name === test;
     $("tab-" + test).setAttribute("aria-selected", active);
     $("tab-" + test).tabIndex = active ? 0 : -1;
@@ -463,6 +466,7 @@ initializeCopyButtons();
 initializeCandy();
 initializeCiallo();
 initializeAudio();
+initializeAutomaticAudio();
 initializeFingerprint();
 initializePelican();
 document.querySelectorAll("[data-icon]").forEach((el) => { el.outerHTML = icon(el.dataset.icon, el.dataset.class); });
@@ -517,17 +521,17 @@ $("confirm-clear").addEventListener("close", () => {
   update("清空测试记录失败", () => api(BASE + clearPath, { method: "DELETE" }));
 });
 
-for (const name of TESTS) {
+for (const name of NAV_TABS) {
   $("tab-" + name).addEventListener("click", () => switchTab(name));
   $("tab-" + name).addEventListener("keydown", (e) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
-    const next = e.key === "Home" ? TESTS[0] : e.key === "End" ? TESTS.at(-1) : TESTS[(TESTS.indexOf(name) + (e.key === "ArrowRight" ? 1 : -1) + TESTS.length) % TESTS.length];
+    const next = e.key === "Home" ? NAV_TABS[0] : e.key === "End" ? NAV_TABS.at(-1) : NAV_TABS[(NAV_TABS.indexOf(name) + (e.key === "ArrowRight" ? 1 : -1) + NAV_TABS.length) % NAV_TABS.length];
     switchTab(next); $("tab-" + next).focus();
   });
 }
 const savedTab = preference("tab", "candy");
-switchTab(TESTS.includes(savedTab) ? savedTab : "candy");
+switchTab(NAV_TABS.includes(savedTab) ? savedTab : "candy");
 
 for (const [test, selection, submit] of [["candy", candySelected, runCandy], ["fingerprint", fingerprintSelected, runFingerprint], ["pelican", pelicanSelected, runPelican], ["ciallo", cialloSelected, runCiallo], ["audio", audioSelected, runAudio]]) {
   // Each test keeps its own settings, saved by control after the control normalizes its value.

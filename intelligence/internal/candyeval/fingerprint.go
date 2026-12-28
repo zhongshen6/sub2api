@@ -213,7 +213,7 @@ func runFingerprint(ctx context.Context, auth credential, req fingerprintRunRequ
 			continue
 		}
 		r.Samples = append(r.Samples, *sample)
-		outputs = append(outputs, fingerprintOutput{sample.Text, sample.ExpectedCount})
+		outputs = append(outputs, fingerprintOutput{Text: sample.Text, ExpectedCount: sample.ExpectedCount})
 	}
 	if ctx.Err() != nil {
 		r.Status = "cancelled"
@@ -253,7 +253,7 @@ func collectFingerprintSample(ctx context.Context, auth credential, model string
 	requestCtx, cancel := context.WithTimeout(ctx, challengeTimeout)
 	defer cancel()
 	// Retain only the transport identity required by Codex accounts. The body
-	// comes directly from Dubias and contains no tools or harness instructions.
+	// comes from Dubias; the common executor only adds the short test instruction.
 	out, err = executeModel(requestCtx, auth, model, request.Body, codexHeaders())
 	if err == nil {
 		sample.Text, sample.Parsed, err = fingerprintText(out.Answer, challenge.ExpectedCount)

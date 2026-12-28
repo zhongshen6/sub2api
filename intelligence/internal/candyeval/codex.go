@@ -4,7 +4,22 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"strings"
 )
+
+const defaultTestInstructions = "Follow the user's instructions."
+
+// Keep every test's task-specific instruction after the shared minimal prefix.
+func testInstructions(instructions string) string {
+	instructions = strings.TrimSpace(instructions)
+	if instructions == "" {
+		return defaultTestInstructions
+	}
+	if instructions == defaultTestInstructions || strings.HasPrefix(instructions, defaultTestInstructions+"\n") {
+		return instructions
+	}
+	return defaultTestInstructions + "\n" + instructions
+}
 
 // Diagnostic requests start from an empty conversation, without client tools,
 // captured environment messages or a coding-agent system prompt.
@@ -36,6 +51,7 @@ type codexReasoning struct {
 // The builder includes only explicit test instructions, such as SVG output
 // requirements. Sub2API then applies its normal account forwarding policies.
 func codexTurn(_ string, model, effort, instructions, prompt string) (codexRequest, http.Header) {
+	instructions = testInstructions(instructions)
 	request := codexRequest{
 		Model: model, Stream: true, Store: false, Instructions: instructions,
 		Input: []codexItem{{Type: "message", Role: "user", Content: []codexContent{{Type: "input_text", Text: prompt}}}},

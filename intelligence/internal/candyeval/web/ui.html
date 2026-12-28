@@ -27,6 +27,7 @@
           <button id="tab-pelican" class="tab" role="tab" aria-selected="false" aria-controls="pelican-panel" tabindex="-1" type="button">画鹈鹕</button>
           <button id="tab-ciallo" class="tab" role="tab" aria-selected="false" aria-controls="ciallo-panel" tabindex="-1" type="button">Ciallo</button>
           <button id="tab-audio" class="tab" role="tab" aria-selected="false" aria-controls="audio-panel" tabindex="-1" type="button">声音测试</button>
+          <button id="tab-automatic" class="tab" role="tab" aria-selected="false" aria-controls="automatic-panel" tabindex="-1" type="button">自动检查</button>
         </div>
         <div class="page-actions">
           <button id="clear-all" type="button" aria-label="清空全部测试记录" data-tip disabled><i data-icon="trash-2"></i></button>
@@ -80,6 +81,18 @@
           <span id="ciallo-rate-scope" class="rate-scope"></span>
         </div>
         <section id="ciallo-credentials" class="card"></section>
+      </section>
+      <section id="automatic-panel" role="tabpanel" aria-labelledby="tab-automatic" hidden>
+        <div class="panel-intro"><p>每 7 分钟查询过去 7 分钟有业务请求的 GPT OAuth 账号，随机抽取最多 2 个，依次进行声音测试。明确未通过则关闭调度；超时、限流和服务异常只记录，不自动重新启用账号。</p></div>
+        <div class="card toolbar">
+          <label class="field"><span class="field-label">自动声音检查</span><span><input id="automatic-enabled" type="checkbox"> 启用</span></label>
+          <div class="field"><span class="field-label">模型</span><span class="mono">gpt-6.3-astra · low</span></div>
+          <div class="field"><span class="field-label">状态</span><span id="automatic-status">读取中</span></div>
+          <div class="field"><span class="field-label">下次检查</span><span id="automatic-next">—</span></div>
+        </div>
+        <div class="legend"><span>上次检查：<span id="automatic-last">—</span></span><span>最近候选账号：<span id="automatic-candidates">0</span></span></div>
+        <p id="automatic-error" class="error" hidden></p>
+        <section class="card automatic-history"><table><thead><tr><th>时间</th><th>账号</th><th>结果与操作</th><th>输入 / 输出 token</th><th>回复或原因</th></tr></thead><tbody id="automatic-rows"><tr><td colspan="5" class="empty">暂无自动检查记录</td></tr></tbody></table></section>
       </section>
       <section id="audio-panel" class="text-probe-panel" role="tabpanel" aria-labelledby="tab-audio" hidden>
         <div class="panel-intro">
@@ -196,6 +209,7 @@
   <script>/*TEXT_PROBE_SCRIPT*/</script>
   <script>/*CIALLO_SCRIPT*/</script>
   <script>/*AUDIO_SCRIPT*/</script>
+  <script>/*AUTOMATIC_SCRIPT*/</script>
   <script>/*FINGERPRINT_SCRIPT*/</script>
   <script>/*PELICAN_SCRIPT*/</script>
   <script>/*APP_SCRIPT*/</script>

@@ -67,10 +67,10 @@ func TestFingerprintParseAndChallenges(t *testing.T) {
 			t.Fatalf("parse %q = %v, want %v", text, got, want)
 		}
 	}
-	if got, err := analyzeFingerprint([]fingerprintOutput{{strings.Repeat("42,", 164), 300}}); err != nil || got.UsedOutputs != 0 {
+	if got, err := analyzeFingerprint([]fingerprintOutput{{Text: strings.Repeat("42,", 164), ExpectedCount: 300}}); err != nil || got.UsedOutputs != 0 {
 		t.Fatal("short output was accepted")
 	}
-	if got, err := analyzeFingerprint([]fingerprintOutput{{strings.Repeat("42,", 165), 300}}); err != nil || got.UsedOutputs != 1 || got.Decision != "not_model" || len(got.Results) != 0 {
+	if got, err := analyzeFingerprint([]fingerprintOutput{{Text: strings.Repeat("42,", 165), ExpectedCount: 300}}); err != nil || got.UsedOutputs != 1 || got.Decision != "not_model" || len(got.Results) != 0 {
 		t.Fatalf("repeated numbers = %+v, %v", got, err)
 	}
 	seen := map[int]bool{}
@@ -95,11 +95,11 @@ func fingerprintTestHost(t *testing.T, answer func() (string, int)) {
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
 		body, prompt := sentTurn(payload)
-		if body["reasoning"] != nil || body["instructions"] != nil || body["tools"] != nil || len(body["input"].([]any)) != 1 || !strings.Contains(prompt, "355") {
+		if body["reasoning"] != nil || body["instructions"] != defaultTestInstructions || body["tools"] != nil || len(body["input"].([]any)) != 1 || !strings.Contains(prompt, "355") {
 			t.Error("unexpected challenge parameters")
 		}
-		if len(body) != 4 || body["model"] != "test-model" || body["stream"] != true || body["store"] != false {
-			t.Error("request differs from the native Dubias Responses body")
+		if len(body) != 5 || body["model"] != "test-model" || body["stream"] != true || body["store"] != false {
+			t.Error("request differs from Dubias plus the shared short instruction")
 		}
 		text, status := answer()
 		if status != http.StatusOK {

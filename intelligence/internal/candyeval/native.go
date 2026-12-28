@@ -30,6 +30,23 @@ var nativeExecutor NativeExecutor
 var modelDispatch = executeNativeModel
 
 func executeModel(ctx context.Context, auth credential, model string, body any, headers http.Header) (modelResponse, error) {
+	// Official fingerprint builders also enter here; preserve their prompt and options.
+	var encoded bytes.Buffer
+	encoder := json.NewEncoder(&encoded)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(body); err != nil {
+		return modelResponse{}, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded.Bytes(), &fields); err != nil || fields == nil {
+		return modelResponse{}, fmt.Errorf("invalid diagnostic request")
+	}
+	var instructions string
+	_ = json.Unmarshal(fields["instructions"], &instructions)
+	if next := testInstructions(instructions); next != instructions {
+		fields["instructions"], _ = json.Marshal(next)
+		body = fields
+	}
 	return modelDispatch(ctx, auth, model, body, headers)
 }
 
@@ -74,6 +91,7 @@ func executeNativeModel(ctx context.Context, auth credential, model string, body
 		err = fmt.Errorf("HTTP %d: %s", response.StatusCode, truncate(string(response.Body), 500))
 	}
 	if err != nil {
+		err = audioRequestError{status: response.StatusCode, cause: err}
 		if response.StatusCode == http.StatusRequestTimeout || response.StatusCode >= 500 {
 			err = retryableError{err}
 		}

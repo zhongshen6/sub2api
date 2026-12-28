@@ -21,7 +21,7 @@ func TestAudioProbeUsesRealSpeechWithoutLeakingAnswer(t *testing.T) {
 		if err := json.Unmarshal(body, &request); err != nil {
 			t.Fatal(err)
 		}
-		if id != "17" || model != "gpt-6.3-astra" || len(request.Input) != 1 || request.Instructions != "" || len(request.Input[0].Content) != 2 {
+		if id != "17" || model != "gpt-6.3-astra" || len(request.Input) != 1 || request.Instructions != defaultTestInstructions || len(request.Input[0].Content) != 2 {
 			t.Fatalf("incorrect audio test envelope: %s", body[:min(len(body), 300)])
 		}
 		prompt, media := request.Input[0].Content[0], request.Input[0].Content[1]

@@ -78,6 +78,9 @@ var textProbeScript string
 //go:embed web/audio.js
 var audioScript string
 
+//go:embed web/automatic.js
+var automaticScript string
+
 //go:embed web/fingerprint.js
 var fingerprintScript string
 
@@ -106,6 +109,7 @@ var uiHTML = func() []byte {
 		"/*CIALLO_SCRIPT*/", cialloScript,
 		"/*TEXT_PROBE_SCRIPT*/", textProbeScript,
 		"/*AUDIO_SCRIPT*/", audioScript,
+		"/*AUTOMATIC_SCRIPT*/", automaticScript,
 		"/*FINGERPRINT_SCRIPT*/", fingerprint,
 		"/*PELICAN_SCRIPT*/", pelican,
 		"/*APP_SCRIPT*/", appScript,

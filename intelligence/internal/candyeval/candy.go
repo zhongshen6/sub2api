@@ -22,9 +22,11 @@ const candyPrompt = `不使用任何外部工具回答以下问题：
 // candyRecord is one graded answer: its status is correct, wrong, failed or skipped.
 type candyRecord struct {
 	record
-	Effort   string `json:"effort"`
-	Answer   string `json:"answer,omitempty"`
-	Attempts int    `json:"attempts,omitempty"`
+	Effort           string `json:"effort"`
+	Answer           string `json:"answer,omitempty"`
+	Attempts         int    `json:"attempts,omitempty"`
+	Automatic        bool   `json:"automatic,omitempty"`
+	AudioUnsupported bool   `json:"audio_unsupported,omitempty"`
 }
 
 type candyRunRequest struct {

@@ -36,10 +36,11 @@ type loginSession struct {
 	expires time.Time
 }
 type application struct {
-	cfg      config
-	bridge   *sub2Bridge
-	mu       sync.Mutex
-	sessions map[string]loginSession
+	cfg       config
+	bridge    *sub2Bridge
+	mu        sync.Mutex
+	sessions  map[string]loginSession
+	automatic *autoAudioService
 }
 
 // The admin login is validated by Sub2API on every API call. Only a random,
@@ -130,7 +131,13 @@ func (a *application) dispatch(w http.ResponseWriter, r *http.Request) {
 		a.writeError(w, 400, "Invalid operation")
 		return
 	}
-	status, body := a.bridge.dispatch(r.Context(), request.Method, request.Path, request.Body)
+	var status int
+	var body []byte
+	if request.Path == autoAudioAPI && a.automatic != nil {
+		status, body = a.automatic.dispatch(request.Method, request.Body)
+	} else {
+		status, body = a.bridge.dispatch(r.Context(), request.Method, request.Path, request.Body)
+	}
 	w.WriteHeader(status)
 	w.Write(body)
 }
@@ -275,11 +282,18 @@ func main() {
 		log.Fatal(err)
 	}
 	app := &application{cfg: cfg, bridge: bridge, sessions: make(map[string]loginSession)}
+	app.automatic, err = newAutoAudio(cfg.StateFile+".auto-audio.json", bridge)
+	if err != nil {
+		log.Fatal(err)
+	}
 	server := &http.Server{Addr: cfg.Listen, Handler: app, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	automaticDone := make(chan struct{})
+	go func() { defer close(automaticDone); app.automatic.loop(ctx) }()
 	go func() {
 		<-ctx.Done()
+		<-automaticDone
 		candy.Quiesce()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
