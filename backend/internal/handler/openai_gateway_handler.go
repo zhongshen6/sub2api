@@ -3086,6 +3086,10 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 
 	clientReadLimit := service.ResolveOpenAIWSClientReadLimitBytes(h.cfg)
 	service.SetOpenAIWSClientMaxMessageBytesHeader(c.Writer.Header(), clientReadLimit)
+	// The HTTP handshake precedes model selection; only a known OpenAI group is labeled.
+	if apiKey.Group == nil || apiKey.Group.Platform == service.PlatformOpenAI {
+		setOpenAIReasoningResponsePolicy(c, service.PlatformOpenAI)
+	}
 	wsConn, err := coderws.Accept(c.Writer, c.Request, &coderws.AcceptOptions{
 		CompressionMode: coderws.CompressionContextTakeover,
 	})
