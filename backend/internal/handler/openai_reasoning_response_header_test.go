@@ -126,7 +126,7 @@ func TestOpenAIReasoningResponseHeaderWebSocketHandshake(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer conn.CloseNow()
+		defer func() { _ = conn.CloseNow() }()
 		_, payload, err := conn.Read(c.Request.Context())
 		if err == nil {
 			_ = conn.Write(c.Request.Context(), coderws.MessageText, payload)
@@ -138,7 +138,7 @@ func TestOpenAIReasoningResponseHeaderWebSocketHandshake(t *testing.T) {
 	defer cancel()
 	conn, response, err := coderws.Dial(ctx, server.URL+"/ws", nil)
 	require.NoError(t, err)
-	defer conn.CloseNow()
+	defer func() { _ = conn.CloseNow() }()
 	require.Equal(t, "true", response.Header.Get(openAIReasoningIncludedHeader))
 	require.NoError(t, conn.Write(ctx, coderws.MessageText, []byte("unchanged")))
 	_, payload, err := conn.Read(ctx)
