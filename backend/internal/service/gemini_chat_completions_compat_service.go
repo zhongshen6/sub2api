@@ -731,6 +731,7 @@ func (s *GeminiMessagesCompatService) handleOpenAIStreamingResponseFromGemini(
 						if firstChunk {
 							firstChunk = false
 							ms := int(time.Since(startTime).Milliseconds())
+							markUsageFirst(c)
 							firstTokenMs = &ms
 						}
 						if fr := extractGeminiFinishReason(geminiResp); fr != "" {

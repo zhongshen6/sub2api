@@ -644,6 +644,7 @@ func (s *GatewayService) handleCCStreamingFromAnthropic(
 		if firstChunk {
 			firstChunk = false
 			ms := int(time.Since(startTime).Milliseconds())
+			markUsageFirst(c)
 			firstTokenMs = &ms
 		}
 

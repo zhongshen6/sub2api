@@ -695,11 +695,12 @@ const exportToCSV = async () => {
       'Rate Multiplier',
       'Billed Cost',
       'Original Cost',
-      'First Token (ms)',
+      'Receive (ms)', 'Prepare (ms)', 'Send (ms)',
+      'First Token (ms)', 'Output (ms)',
       'Duration (ms)',
     ]
     const rows = allLogs.map((log) => [
-      log.created_at,
+      log.timing?.received_at ?? log.created_at,
       log.api_key?.name || '',
       log.model,
       formatReasoningEffort(log.reasoning_effort),
@@ -714,8 +715,9 @@ const exportToCSV = async () => {
       log.rate_multiplier,
       log.actual_cost.toFixed(8),
       log.total_cost.toFixed(8),
-      log.first_token_ms ?? '',
-      log.duration_ms ?? '',
+      log.timing?.receive_ms ?? '', log.timing?.prepare_ms ?? '', log.timing?.send_ms ?? '',
+      (log.timing ? log.timing.first_ms : log.first_token_ms) ?? '', log.timing?.output_ms ?? '',
+      log.timing?.total_ms ?? log.duration_ms ?? '',
     ].map(escapeCSVValue))
     const csvContent = [
       headers.map(escapeCSVValue).join(','),

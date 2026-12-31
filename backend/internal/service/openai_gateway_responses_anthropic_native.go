@@ -445,6 +445,7 @@ func (s *OpenAIGatewayService) handleResponsesStreamingFromNativeAnthropic(
 		if firstChunk && event.Type != "ping" {
 			firstChunk = false
 			ms := int(time.Since(startTime).Milliseconds())
+			markUsageFirst(c)
 			firstTokenMs = &ms
 		}
 

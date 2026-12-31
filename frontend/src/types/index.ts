@@ -1886,6 +1886,15 @@ export interface UsageLog {
   native_compaction_v2: boolean
   duration_ms: number | null
   first_token_ms: number | null
+  timing?: {
+    received_at: string
+    receive_ms: number | null
+    prepare_ms: number
+    send_ms: number
+    first_ms: number | null
+    output_ms: number | null
+    total_ms: number
+  }
 
   // 图片生成字段
   image_count: number

@@ -1274,6 +1274,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesStreamingResponse(
 		}
 		if firstTokenMs == nil {
 			ms := int(time.Since(startTime).Milliseconds())
+			markUsageFirst(c)
 			firstTokenMs = &ms
 		}
 		rawLine := string(line)

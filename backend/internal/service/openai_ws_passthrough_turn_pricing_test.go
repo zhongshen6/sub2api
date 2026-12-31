@@ -209,12 +209,18 @@ func testPassthroughIngressFreezesSubsequentTurnBeforeRequestPolicy(t *testing.T
 		startedAt time.Time
 	}
 	turnStarts := make(chan turnStart, 2)
+	timings := make(chan *UsageTiming, 2)
 	beforeRequestEntered := make(chan time.Time, 1)
 	releaseBeforeRequest := make(chan struct{})
 	hooks := &OpenAIWSIngressHooks{
 		InitialTurnStartedAt: time.Now(),
 		TurnStarted: func(turn int, startedAt time.Time) {
 			turnStarts <- turnStart{turn: turn, startedAt: startedAt}
+		},
+		AfterTurn: func(_ int, result *OpenAIForwardResult, err error) {
+			if err == nil && result != nil {
+				timings <- result.turnTiming
+			}
 		},
 		BeforeRequest: func(turn int, _ []byte, _ string) error {
 			if turn == 2 {
@@ -271,6 +277,20 @@ func testPassthroughIngressFreezesSubsequentTurnBeforeRequestPolicy(t *testing.T
 		require.False(t, second.startedAt.After(policyEnteredAt), "第二轮开始时刻必须在 BeforeRequest 策略执行前冻结")
 	case <-time.After(time.Second):
 		t.Fatal("second turn start was not reported")
+	}
+	for i := 0; i < 2; i++ {
+		select {
+		case timing := <-timings:
+			require.NotNil(t, timing)
+			require.Nil(t, timing.ReceiveMs)
+			if i == 0 {
+				require.True(t, timing.ReceivedAt.Equal(hooks.InitialTurnStartedAt))
+			} else {
+				require.True(t, timing.ReceivedAt.After(hooks.InitialTurnStartedAt))
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing passthrough turn timing")
+		}
 	}
 
 	_ = clientConn.CloseNow()

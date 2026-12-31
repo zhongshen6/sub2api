@@ -546,6 +546,7 @@ func (s *OpenAIGatewayService) handleNativeAnthropicStreamingResponse(
 				}
 				if firstTokenMs == nil && trimmed != "" && trimmed != "[DONE]" && !anthropicStreamDataIsPing(trimmed) {
 					ms := int(time.Since(startTime).Milliseconds())
+					markUsageFirst(c)
 					firstTokenMs = &ms
 				}
 				parseSSEUsagePassthrough(data, usage)

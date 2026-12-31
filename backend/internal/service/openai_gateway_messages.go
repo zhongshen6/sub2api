@@ -1229,6 +1229,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		if firstChunk {
 			firstChunk = false
 			ms := int(time.Since(startTime).Milliseconds())
+			markUsageFirst(c)
 			firstTokenMs = &ms
 		}
 		if countSearch {

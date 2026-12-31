@@ -1477,6 +1477,7 @@ func (s *OpenAIGatewayService) handleOpenAIImagesOAuthStreamingResponse(
 		}
 		if firstTokenMs == nil {
 			ms := int(time.Since(startTime).Milliseconds())
+			markUsageFirst(c)
 			firstTokenMs = &ms
 		}
 		s.parseOpenAIImagesSSEUsageBytes(dataBytes, &usage)

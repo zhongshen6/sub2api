@@ -148,9 +148,11 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_KeepLeaseAcrossT
 
 	serverErrCh := make(chan error, 1)
 	turnTerminalCh := make(chan string, 2)
+	turnTimingCh := make(chan *UsageTiming, 2)
 	hooks := &OpenAIWSIngressHooks{
 		AfterTurn: func(_ int, result *OpenAIForwardResult, turnErr error) {
 			if turnErr == nil && result != nil {
+				turnTimingCh <- result.turnTiming
 				turnTerminalCh <- result.UpstreamTerminalEvent
 			}
 		},
@@ -221,12 +223,20 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_KeepLeaseAcrossT
 	require.Equal(t, "response.completed", gjson.GetBytes(firstTurnEvent, "type").String())
 	require.Equal(t, "resp_ingress_turn_1", gjson.GetBytes(firstTurnEvent, "response.id").String())
 
+	secondStart := time.Now()
 	writeMessage(`{"type":"response.create","model":"gpt-5.1","stream":false,"previous_response_id":"resp_ingress_turn_1"}`)
 	secondTurnEvent := readMessage()
 	require.Equal(t, "response.completed", gjson.GetBytes(secondTurnEvent, "type").String())
 	require.Equal(t, "resp_ingress_turn_2", gjson.GetBytes(secondTurnEvent, "response.id").String())
 	require.Equal(t, "response.completed", <-turnTerminalCh, "首轮 turn 应保留成功终态")
 	require.Equal(t, "response.completed", <-turnTerminalCh, "第二轮 turn 应保留成功终态")
+	first, second := <-turnTimingCh, <-turnTimingCh
+	require.NotNil(t, first)
+	require.NotNil(t, second)
+	require.Nil(t, first.ReceiveMs)
+	require.Nil(t, second.ReceiveMs)
+	require.False(t, second.ReceivedAt.Before(secondStart))
+	require.GreaterOrEqual(t, second.TotalMs, second.PrepareMs+second.SendMs)
 
 	_ = clientConn.Close(coderws.StatusNormalClosure, "done")
 
@@ -1420,7 +1430,7 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_HTTPBridgeModeRe
 	}
 	svc := &OpenAIGatewayService{
 		cfg:              cfg,
-		httpUpstream:     upstream,
+		httpUpstream:     &timedBridgeUpstream{upstream},
 		cache:            &stubGatewayCache{},
 		openaiWSResolver: NewOpenAIWSProtocolResolver(cfg),
 		toolCorrector:    NewCodexToolCorrector(),
@@ -1531,6 +1541,10 @@ func TestOpenAIGatewayService_ProxyResponsesWebSocketFromClient_HTTPBridgeModeRe
 	select {
 	case result := <-resultCh:
 		require.Equal(t, "resp_http_bridge_1", result.RequestID)
+		require.NotNil(t, result.turnTiming)
+		require.Nil(t, result.turnTiming.ReceiveMs)
+		require.NotNil(t, result.turnTiming.FirstMs)
+		require.NotNil(t, result.turnTiming.OutputMs)
 		require.True(t, result.OpenAIWSMode)
 		require.Equal(t, 2, result.Usage.InputTokens)
 		require.Equal(t, 1, result.Usage.OutputTokens)

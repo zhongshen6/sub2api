@@ -748,6 +748,7 @@ func (s *GatewayService) handleStreamingResponseAnthropicAPIKeyPassthrough(
 				}
 				if firstTokenMs == nil && !isPingEvent && trimmed != "" && trimmed != "[DONE]" {
 					ms := int(time.Since(startTime).Milliseconds())
+					markUsageFirst(c)
 					firstTokenMs = &ms
 				}
 

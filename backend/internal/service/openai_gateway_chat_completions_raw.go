@@ -421,6 +421,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 				}
 				if firstTokenMs == nil && !usageOnlyChunk {
 					elapsed := int(time.Since(startTime).Milliseconds())
+					markUsageFirst(c)
 					firstTokenMs = &elapsed
 				}
 			}

@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,8 +14,31 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
+
+func TestUsageLogWSReceiveRoundTrip(t *testing.T) {
+	first := int64(30)
+	timing := &service.UsageTiming{ReceivedAt: time.UnixMilli(1234).UTC(), PrepareMs: 20, SendMs: 10, FirstMs: &first, TotalMs: 100}
+	got := decodeUsageTiming(encodeUsageTiming(timing))
+	require.Nil(t, got.ReceiveMs)
+	require.Equal(t, int64(40), *got.OutputMs)
+	// A measured HTTP upload below 1 ms must not become an unknown WS upload.
+	zero := int64(0)
+	timing.ReceiveMs = &zero
+	got = decodeUsageTiming(encodeUsageTiming(timing))
+	require.NotNil(t, got.ReceiveMs)
+	require.Zero(t, *got.ReceiveMs)
+}
+
+func TestUsageLogArrivalOrder(t *testing.T) {
+	for _, order := range []string{"asc", "desc"} {
+		got := usageLogOrderBy(pagination.PaginationParams{SortBy: "created_at", SortOrder: order})
+		direction := strings.ToUpper(order)
+		require.Equal(t, "COALESCE(to_timestamp(timing_ms[1] / 1000::double precision), created_at) "+direction+", id "+direction, got)
+	}
+}
 
 func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 	db, mock := newSQLMock(t)
@@ -99,6 +123,7 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(), // billing_tier
 			sqlmock.AnyArg(), // billing_mode
 			sqlmock.AnyArg(), // account_stats_cost
+			nil,              // timing_ms
 			sqlmock.AnyArg(), // upstream_request_id
 			sqlmock.AnyArg(), // session_id
 			log.NativeCompactionV2,
@@ -196,6 +221,7 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(), // billing_tier
 			sqlmock.AnyArg(), // billing_mode
 			sqlmock.AnyArg(), // account_stats_cost
+			nil,              // timing_ms
 			sqlmock.AnyArg(), // upstream_request_id
 			sqlmock.AnyArg(), // session_id
 			log.NativeCompactionV2,
@@ -981,6 +1007,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			sql.NullString{},
 			sql.NullFloat64{},
+			pq.Int64Array{now.UnixMilli(), 10, 20, 30, 40, 150}, // timing_ms
 			sql.NullString{}, // upstream_request_id
 			sql.NullString{},
 			false, // native_compaction_v2
@@ -990,6 +1017,9 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 		}})
 		require.NoError(t, err)
 		require.Equal(t, 2, log.ImageCount)
+		require.NotNil(t, log.Timing)
+		require.Equal(t, now.UnixMilli(), log.Timing.ReceivedAt.UnixMilli())
+		require.Equal(t, int64(50), *log.Timing.OutputMs)
 		require.NotNil(t, log.ImageSize)
 		require.Equal(t, "4K", *log.ImageSize)
 		require.NotNil(t, log.ImageInputSize)
@@ -1058,16 +1088,17 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			false,
 			false,
-			sql.NullInt64{},   // channel_id
-			sql.NullString{},  // model_mapping_chain
-			sql.NullString{},  // billing_tier
-			sql.NullString{},  // billing_mode
-			sql.NullFloat64{}, // account_stats_cost
-			sql.NullString{},  // upstream_request_id
-			sql.NullString{},  // session_id
-			false,             // native_compaction_v2
-			0,                 // cache_creation_30m_tokens
-			0,                 // cache_creation_12h_tokens
+			sql.NullInt64{},    // channel_id
+			sql.NullString{},   // model_mapping_chain
+			sql.NullString{},   // billing_tier
+			sql.NullString{},   // billing_mode
+			sql.NullFloat64{},  // account_stats_cost
+			pq.Int64Array(nil), // timing_ms
+			sql.NullString{},   // upstream_request_id
+			sql.NullString{},   // session_id
+			false,              // native_compaction_v2
+			0,                  // cache_creation_30m_tokens
+			0,                  // cache_creation_12h_tokens
 			now,
 		}})
 		require.NoError(t, err)
@@ -1123,16 +1154,17 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			false,
 			false,
-			sql.NullInt64{},   // channel_id
-			sql.NullString{},  // model_mapping_chain
-			sql.NullString{},  // billing_tier
-			sql.NullString{},  // billing_mode
-			sql.NullFloat64{}, // account_stats_cost
-			sql.NullString{},  // upstream_request_id
-			sql.NullString{},  // session_id
-			true,              // native_compaction_v2
-			0,                 // cache_creation_30m_tokens
-			0,                 // cache_creation_12h_tokens
+			sql.NullInt64{},    // channel_id
+			sql.NullString{},   // model_mapping_chain
+			sql.NullString{},   // billing_tier
+			sql.NullString{},   // billing_mode
+			sql.NullFloat64{},  // account_stats_cost
+			pq.Int64Array(nil), // timing_ms
+			sql.NullString{},   // upstream_request_id
+			sql.NullString{},   // session_id
+			true,               // native_compaction_v2
+			0,                  // cache_creation_30m_tokens
+			0,                  // cache_creation_12h_tokens
 			now,
 		}})
 		require.NoError(t, err)
@@ -1189,16 +1221,17 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},
 			false,
 			false,
-			sql.NullInt64{},   // channel_id
-			sql.NullString{},  // model_mapping_chain
-			sql.NullString{},  // billing_tier
-			sql.NullString{},  // billing_mode
-			sql.NullFloat64{}, // account_stats_cost
-			sql.NullString{},  // upstream_request_id
-			sql.NullString{},  // session_id
-			false,             // native_compaction_v2
-			0,                 // cache_creation_30m_tokens
-			0,                 // cache_creation_12h_tokens
+			sql.NullInt64{},    // channel_id
+			sql.NullString{},   // model_mapping_chain
+			sql.NullString{},   // billing_tier
+			sql.NullString{},   // billing_mode
+			sql.NullFloat64{},  // account_stats_cost
+			pq.Int64Array(nil), // timing_ms
+			sql.NullString{},   // upstream_request_id
+			sql.NullString{},   // session_id
+			false,              // native_compaction_v2
+			0,                  // cache_creation_30m_tokens
+			0,                  // cache_creation_12h_tokens
 			now,
 		}})
 		require.NoError(t, err)

@@ -256,25 +256,48 @@
           <div class="flex items-stretch gap-2">
             <span
               class="w-1 shrink-0 rounded-full"
-              :class="row.first_token_ms != null
-                ? ['bg-gradient-to-b from-40% to-60%', LATENCY_BAR_FROM_CLASSES[firstTokenSeverity(row.first_token_ms)], LATENCY_BAR_TO_CLASSES[durationSeverity(row.duration_ms ?? 0)]]
-                : LATENCY_BAR_CLASSES[durationSeverity(row.duration_ms ?? 0)]"
+              :class="latencyBar(row)"
               aria-hidden="true"
             ></span>
-            <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
-              <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
-              <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
-              <span v-else class="text-gray-400 dark:text-gray-500">-</span>
-              <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
-              <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
+            <div class="grid items-baseline gap-x-1.5 gap-y-0.5 whitespace-nowrap text-xs tabular-nums text-gray-700 dark:text-gray-300"
+              :class="row.timing ? 'grid-cols-[repeat(4,max-content)]' : 'grid-cols-[repeat(2,max-content)]'">
+              <template v-if="row.timing">
+                <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyReceive') }}</span>
+                <span v-if="row.timing.receive_ms == null" class="inline-flex items-center gap-1">
+                  -
+                  <span
+                    class="inline-flex cursor-help text-amber-500 dark:text-amber-400"
+                    role="img"
+                    :title="t('usage.latencyWSReceiveHint')"
+                    :aria-label="t('usage.latencyWSReceiveHint')"
+                  >
+                    <Icon name="exclamationTriangle" size="xs" />
+                  </span>
+                </span>
+                <span v-else>{{ formatDuration(row.timing.receive_ms) }}</span>
+                <span class="text-gray-400 dark:text-gray-500" :title="t('usage.latencyPrepareHint')">{{ t('usage.latencyPrepare') }}</span>
+                <span>{{ formatDuration(row.timing.prepare_ms) }}</span>
+                <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencySend') }}</span>
+                <span>{{ formatDuration(row.timing.send_ms) }}</span>
+                <span class="text-gray-400 dark:text-gray-500" :title="t('usage.latencyFirstHint')">{{ t('usage.latencyFirstToken') }}</span>
+                <span :class="firstClass(row.timing.first_ms)">{{ formatDuration(row.timing.first_ms) }}</span>
+                <span class="text-gray-400 dark:text-gray-500" :title="t('usage.latencyOutputHint')">{{ t('usage.latencyOutput') }}</span>
+                <span>{{ formatDuration(row.timing.output_ms) }}</span>
+              </template>
+              <template v-else>
+                <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
+                <span :class="firstClass(row.first_token_ms)">{{ formatDuration(row.first_token_ms) }}</span>
+              </template>
+              <span class="text-gray-400 dark:text-gray-500">{{ t(row.timing ? 'usage.latencyTotal' : 'usage.latencyDuration') }}</span>
+              <span class="font-medium" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.timing?.total_ms ?? row.duration_ms ?? 0)]">{{ formatDuration(row.timing?.total_ms ?? row.duration_ms) }}</span>
               <span class="text-gray-400 dark:text-gray-500" :title="t('usage.outputTpsHint')">{{ t('usage.outputTps') }}</span>
-              <span data-testid="output-tps" class="font-medium tabular-nums text-gray-700 dark:text-gray-300">{{ formatUsageOutputRate(row) }}</span>
+              <span data-testid="output-tps" class="font-medium" :class="{ 'col-span-3': row.timing }">{{ formatUsageOutputRate(row) }}</span>
             </div>
           </div>
         </template>
 
-        <template #cell-created_at="{ value }">
-          <span class="text-sm text-gray-600 dark:text-gray-400">{{ formatDateTime(value) }}</span>
+        <template #cell-created_at="{ row, value }">
+          <span class="text-sm text-gray-600 dark:text-gray-400">{{ formatDateTime(row.timing?.received_at ?? value) }}</span>
         </template>
 
         <template #cell-request_id="{ row }">
@@ -795,6 +818,17 @@ const formatDuration = (ms: number | null | undefined): string => {
   const totalSec = Math.round(ms / 1000)
   if (totalSec < 3600) return `${Math.floor(totalSec / 60)}m ${totalSec % 60}s`
   return `${Math.floor(totalSec / 3600)}h ${Math.floor((totalSec % 3600) / 60)}m`
+}
+
+// A missing first event in a measured row is not the legacy handler TTFT.
+const firstClass = (ms: number | null) => ms == null ? 'text-gray-400' : LATENCY_TEXT_CLASSES[firstTokenSeverity(ms)]
+const latencyBar = (row: AdminUsageLog) => {
+  const first = row.timing ? row.timing.first_ms : row.first_token_ms
+  const total = durationSeverity(row.timing?.total_ms ?? row.duration_ms ?? 0)
+  return first == null ? LATENCY_BAR_CLASSES[total] : [
+    'bg-gradient-to-b from-40% to-60%',
+    LATENCY_BAR_FROM_CLASSES[firstTokenSeverity(first)], LATENCY_BAR_TO_CLASSES[total],
+  ]
 }
 
 // 浮层默认放在图标右侧，放不下时翻到左侧或贴视口边缘（见 getTooltipPosition）

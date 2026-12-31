@@ -422,13 +422,40 @@ func (l *openAIWSPassthroughTurnLifecycle) finishTerminalWrite(succeeded bool, o
 }
 
 type openAIWSPassthroughFirstOutputFrameConn struct {
-	inner             openaiwsv2.FrameConn
+	inner openaiwsv2.FrameConn
+	// Published as one snapshot; the response reader never waits for the writer.
+	lastSend          atomic.Pointer[wsTurnSend]
 	resolveDeadline   func(payload []byte) openAIWSPassthroughFirstOutputDeadline
 	activeReadTimeout time.Duration
 
 	mu              sync.Mutex
 	state           openAIWSPassthroughFirstOutputDeadlineState
 	deadlineChanged chan struct{}
+}
+
+type wsTurnSend struct {
+	start, sent time.Time
+}
+
+func (c *openAIWSPassthroughFirstOutputFrameConn) usageTiming(turn openaiwsv2.RelayTurnResult, receivedAt, dialAt time.Time) *UsageTiming {
+	write := c.lastSend.Load()
+	if write == nil || turn.StartedAt.IsZero() || write.start.Before(receivedAt) {
+		return nil
+	}
+	sendAt := write.start
+	if !dialAt.IsZero() {
+		sendAt = dialAt
+	}
+	// Relay timestamps are per response ID and precede the downstream write.
+	// Its existing first-token offset has millisecond precision.
+	var firstAt time.Time
+	if turn.FirstTokenMs != nil {
+		firstAt = turn.StartedAt.Add(time.Duration(*turn.FirstTokenMs) * time.Millisecond)
+		if firstAt.Before(write.sent) && write.sent.Sub(firstAt) < time.Millisecond {
+			firstAt = write.sent
+		}
+	}
+	return wsUsageTiming(receivedAt, sendAt, write.sent, firstAt, turn.StartedAt.Add(turn.Duration))
 }
 
 func (c *openAIWSPassthroughFirstOutputFrameConn) ReadFrame(ctx context.Context) (coderws.MessageType, []byte, error) {
@@ -525,12 +552,21 @@ func (c *openAIWSPassthroughFirstOutputFrameConn) WriteFrame(ctx context.Context
 		return errOpenAIWSConnClosed
 	}
 	generation := uint64(0)
-	if msgType == coderws.MessageText && strings.TrimSpace(gjson.GetBytes(payload, "type").String()) == "response.create" {
-		generation = c.armDeadline(payload)
+	var sendAt time.Time
+	if (msgType == coderws.MessageText || msgType == coderws.MessageBinary) && strings.TrimSpace(gjson.GetBytes(payload, "type").String()) == "response.create" {
+		// Binary create frames are timed but retain their existing deadline policy.
+		if msgType == coderws.MessageText {
+			generation = c.armDeadline(payload)
+		}
+		c.lastSend.Store(nil)
+		sendAt = time.Now()
 	}
 	if err := c.inner.WriteFrame(ctx, msgType, payload); err != nil {
 		c.disarmDeadline(generation)
 		return err
+	}
+	if !sendAt.IsZero() {
+		c.lastSend.Store(&wsTurnSend{start: sendAt, sent: time.Now()})
 	}
 	return nil
 }
@@ -749,6 +785,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 	hooks *OpenAIWSIngressHooks,
 	wsDecision OpenAIWSProtocolDecision,
 ) error {
+	firstReceivedAt := hooks.usageStart()
 	// The same request context survives scheduler failover attempts. Clear any
 	// reverse mapping installed by the prior account before processing frames.
 	setCodexToolNameReverse(c, nil)
@@ -950,6 +987,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 
 	agentTaskRecoveryTried := false
 	var upstreamConn openAIWSClientConn
+	var dialAt time.Time
 	statusCode := 0
 	var handshakeHeaders http.Header
 	for {
@@ -958,6 +996,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			return fmt.Errorf("refresh ws authentication headers: %w", err)
 		}
 		dialCtx, cancelDial := context.WithTimeout(ctx, s.openAIWSDialTimeout())
+		dialAt = time.Now()
 		upstreamConn, statusCode, handshakeHeaders, err = dialer.Dial(dialCtx, wsURL, headers, proxyURL)
 		cancelDial()
 		if err == nil {
@@ -1222,6 +1261,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 				SetOpsUpstreamModel(c, actualModel)
 				responseCreateAtCopy := responseCreateAt
 				acceptedTurnStartedAt.Store(&responseCreateAtCopy)
+				hooks.noteUsageStart(responseCreateAt)
 				acceptedTurn = true
 			}
 			return out, blocked, policyErr
@@ -1307,6 +1347,10 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 			},
 			OnTurnComplete: func(turn openaiwsv2.RelayTurnResult) {
 				turnNo := int(completedTurns.Add(1))
+				receivedAt, acquireAt := turn.StartedAt, time.Time{}
+				if turnNo == 1 {
+					receivedAt, acquireAt = firstReceivedAt, dialAt
+				}
 				if hooks != nil && hooks.TurnStarted != nil && !turn.StartedAt.IsZero() {
 					hooks.TurnStarted(turnNo, turn.StartedAt)
 				}
@@ -1337,6 +1381,7 @@ func (s *OpenAIGatewayService) proxyResponsesWebSocketV2Passthrough(
 					ResponseHeaders:               cloneHeader(handshakeHeaders),
 					Duration:                      turn.Duration,
 					FirstTokenMs:                  turn.FirstTokenMs,
+					turnTiming:                    relayUpstreamFrameConn.usageTiming(turn, receivedAt, acquireAt),
 					ImageCount:                    turnImageCount,
 					ImageOutputSizes:              turnImageSizes,
 				}

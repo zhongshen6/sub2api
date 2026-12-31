@@ -34,6 +34,7 @@ const localizedMessages: Record<'en' | 'zh', Record<string, string>> = {
 
 const messages: Record<string, string> = {
   'usage.outputTps': 'Output TPS',
+  'usage.latencyWSReceiveHint': 'WebSocket receive time cannot be measured accurately.',
   'admin.usage.userDeletedBadge': 'Deleted',
   'usage.costDetails': 'Cost Breakdown',
   'usage.cacheTtlOverriddenLabel': 'TTL Override',
@@ -207,6 +208,46 @@ describe('admin UsageTable tooltip', () => {
     })
     expect(wrapper.findAll('[data-testid="output-tps"]').map(cell => cell.text())).toEqual(['50.0 tok/s', '—', '—'])
     expect(wrapper.text()).toContain('Output TPS')
+  })
+
+  it('warns only for missing WS upload timing, not for HTTP requests sent over WS', () => {
+    const timing = { received_at: '2027-01-01T00:00:00Z', receive_ms: null,
+      prepare_ms: 88, send_ms: 22, first_ms: 33, output_ms: 44, total_ms: 187 }
+    const row = { ...baseImageRow, openai_ws_mode: true }
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [{ ...row, request_id: 'ws', timing },
+          { ...row, request_id: 'http', timing: { ...timing, receive_ms: 0 } },
+          { ...row, request_id: 'old' }],
+        loading: false, columns: [{ key: 'latency', label: 'Latency' }],
+      },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    const warnings = wrapper.findAll('[title*="WebSocket"]')
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0].attributes('aria-label')).toBe(messages['usage.latencyWSReceiveHint'])
+    expect(wrapper.get('[data-request-id="ws"]').text()).toContain('187ms')
+    expect(wrapper.get('[data-request-id="http"]').text()).toContain('0ms')
+  })
+
+  it('uses the five measured phases but keeps the original TPS denominator', () => {
+    const row = {
+      ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 1000,
+      duration_ms: 20_000, first_token_ms: 10_000,
+      timing: { received_at: '2027-01-01T00:00:00Z', receive_ms: 11, prepare_ms: 22,
+        send_ms: 33, first_ms: 44, output_ms: 55, total_ms: 165 },
+    }
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [row, { ...row, request_id: 'nonstream', timing: { ...row.timing, first_ms: null, output_ms: null } }],
+        loading: false, columns: [{ key: 'latency', label: 'Latency' }],
+      },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true } },
+    })
+    for (const ms of [11, 22, 33, 44, 55, 165]) expect(wrapper.text()).toContain(`${ms}ms`)
+    expect(wrapper.text()).not.toContain('10.00s')
+    expect(wrapper.text()).not.toContain('20.00s')
+    expect(wrapper.get('[data-testid="output-tps"]').text()).toBe('50.0 tok/s')
   })
 
   beforeEach(() => {

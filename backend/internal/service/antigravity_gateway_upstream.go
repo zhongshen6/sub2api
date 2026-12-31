@@ -273,6 +273,7 @@ func (s *AntigravityGatewayService) streamUpstreamResponse(c *gin.Context, resp 
 				// 记录首 token 时间
 				if firstTokenMs == nil && !anthropicStreamDataIsPing(data) {
 					ms := int(time.Since(startTime).Milliseconds())
+					markUsageFirst(c)
 					firstTokenMs = &ms
 				}
 			}

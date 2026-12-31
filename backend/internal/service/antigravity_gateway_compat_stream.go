@@ -266,6 +266,7 @@ func (s *antigravityCompatStreamSession) emitOrBuffer(event apicompat.AnthropicS
 
 	s.meaningfulData = true
 	ms := int(time.Since(s.startTime).Milliseconds())
+	markUsageFirst(s.c)
 	s.firstTokenMs = &ms
 	for i := range s.pendingEvents {
 		s.adapter.Emit(&s.pendingEvents[i], s.writer)

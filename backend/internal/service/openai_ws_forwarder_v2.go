@@ -202,6 +202,8 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	acquireCtx, acquireCancel := context.WithTimeout(ctx, s.openAIWSAcquireTimeout())
 	defer acquireCancel()
 
+	timing := newUsageAttempt(ctx)
+	timing.beginSend()
 	lease, err := s.getOpenAIWSConnPool().Acquire(acquireCtx, openAIWSAcquireRequest{
 		Account: account,
 		WSURL:   wsURL,
@@ -353,6 +355,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		)
 		return nil, wrapOpenAIWSFallback("write_request", err)
 	}
+	timing.finishSend()
 	if debugEnabled {
 		logOpenAIWSModeDebug(
 			"write_request_sent account_id=%d conn_id=%s stream=%v payload_bytes=%d previous_response_id=%s",
@@ -545,6 +548,9 @@ readLoop:
 			}
 			message, readErr = lease.ReadMessageWithContextTimeout(upstreamReadCtx, currentReadTimeout)
 			if readErr == nil {
+				if timing != nil {
+					timing.last.Store(int64(timing.clock.elapsed()))
+				}
 				if documents, repaired := splitOpenAIConcatenatedJSONDocuments(message); repaired {
 					logOpenAIWSModeInfo(
 						"concatenated_json_repaired account_id=%d conn_id=%s documents=%d bytes=%d",
@@ -637,6 +643,7 @@ readLoop:
 			terminalEventCount++
 		}
 		if firstTokenMs == nil && isTokenEvent {
+			timing.markFirst(timing.readOffset())
 			ms := int(time.Since(startTime).Milliseconds())
 			firstTokenMs = &ms
 		}

@@ -370,6 +370,7 @@ func (s *OpenAIGatewayService) scanCCStream(
 		}
 		if st.FirstTokenMs == nil && !isOpenAIChatUsageOnlyStreamChunk(payload) && chatChunkStartsResponsesOutput(&chunk) {
 			ms := int(time.Since(startTime).Milliseconds())
+			markUsageFirst(c)
 			st.FirstTokenMs = &ms
 		}
 		emit(&chunk)

@@ -2414,6 +2414,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 				}
 				if firstTokenMs == nil {
 					ms := int(time.Since(startTime).Milliseconds())
+					markUsageFirst(c)
 					firstTokenMs = &ms
 				}
 				writeSSE(c.Writer, "content_block_delta", map[string]any{
@@ -2472,6 +2473,7 @@ func (s *GeminiMessagesCompatService) handleStreamingResponse(c *gin.Context, re
 
 				if firstTokenMs == nil {
 					ms := int(time.Since(startTime).Milliseconds())
+					markUsageFirst(c)
 					firstTokenMs = &ms
 				}
 				writeSSE(c.Writer, "content_block_delta", map[string]any{
@@ -3101,6 +3103,7 @@ func (s *GeminiMessagesCompatService) handleNativeStreamingResponse(c *gin.Conte
 
 					if firstTokenMs == nil {
 						ms := int(time.Since(startTime).Milliseconds())
+						markUsageFirst(c)
 						firstTokenMs = &ms
 					}
 
