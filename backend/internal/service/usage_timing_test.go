@@ -79,12 +79,19 @@ func TestUsageTimingStream(t *testing.T) {
 			time.Sleep(12 * time.Millisecond)
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.Copy(io.Discard, r.Body)
+				controller := http.NewResponseController(w)
 				w.Header().Set("Content-Type", "text/event-stream")
 				_, _ = io.WriteString(w, "data: {\"type\":\"response.created\"}\n\n")
-				w.(http.Flusher).Flush()
+				if err := controller.Flush(); err != nil {
+					t.Errorf("flush response.created: %v", err)
+					return
+				}
 				time.Sleep(25 * time.Millisecond)
 				_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n")
-				w.(http.Flusher).Flush()
+				if err := controller.Flush(); err != nil {
+					t.Errorf("flush first token: %v", err)
+					return
+				}
 				time.Sleep(25 * time.Millisecond)
 				_, _ = io.WriteString(w, "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_test\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n")
 			}))
@@ -92,7 +99,7 @@ func TestUsageTimingStream(t *testing.T) {
 			out, a := TraceUsageAttempt(ctx)
 			reader, writer := io.Pipe()
 			go func() {
-				defer writer.Close()
+				defer func() { _ = writer.Close() }()
 				_, _ = io.WriteString(writer, "{")
 				time.Sleep(15 * time.Millisecond)
 				_, _ = io.WriteString(writer, "}")
@@ -101,7 +108,7 @@ func TestUsageTimingStream(t *testing.T) {
 			require.NoError(t, err)
 			resp, err := upstream.Client().Do(req)
 			require.NoError(t, err)
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			resp.Body = a.TrackBody(resp.Body)
 			svc := &OpenAIGatewayService{cfg: &config.Config{}}
 			account := &Account{ID: 1, Platform: PlatformOpenAI}
