@@ -278,7 +278,7 @@
                 <span class="text-gray-400 dark:text-gray-500" :title="t('usage.latencyPrepareHint')">{{ t('usage.latencyPrepare') }}</span>
                 <span>{{ formatDuration(row.timing.prepare_ms) }}</span>
                 <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencySend') }}</span>
-                <span>{{ formatDuration(row.timing.send_ms) }}</span>
+                <span class="cursor-help" :title="t(row.timing.send_confirmed ? 'usage.latencySendConfirmedHint' : 'usage.latencySendLocalHint')">{{ formatDuration(row.timing.send_ms) }}</span>
                 <span class="text-gray-400 dark:text-gray-500" :title="t('usage.latencyFirstHint')">{{ t('usage.latencyFirstToken') }}</span>
                 <span :class="firstClass(row.timing.first_ms)">{{ formatDuration(row.timing.first_ms) }}</span>
                 <span class="text-gray-400 dark:text-gray-500" :title="t('usage.latencyOutputHint')">{{ t('usage.latencyOutput') }}</span>

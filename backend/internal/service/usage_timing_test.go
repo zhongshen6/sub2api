@@ -8,6 +8,7 @@ import (
 	"net/http/httptrace"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -164,4 +165,55 @@ func TestUsageTimingMissingBoundaries(t *testing.T) {
 	require.Nil(t, got.FirstMs)
 	require.Nil(t, got.OutputMs)
 	require.Nil(t, usageTimingFromContext(StartUsageTiming(httptest.NewRequest(http.MethodGet, "/responses", nil)).Context()))
+}
+
+func TestUsageTimingSendConfirmation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		ackDelay time.Duration
+		retry    bool
+		wantAck  bool
+	}{
+		{"confirmed", 100 * time.Millisecond, false, true},
+		{"first_before_ack", 300 * time.Millisecond, false, false},
+		{"stale_retry", 100 * time.Millisecond, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				req := StartUsageTiming(httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader("{}")))
+				_, err := io.ReadAll(req.Body)
+				require.NoError(t, err)
+				ctx, a := TraceUsageAttempt(req.Context())
+				trace := httptrace.ContextClientTrace(ctx)
+				time.Sleep(time.Millisecond)
+				trace.GetConn("upstream")
+				BindUsageSendPing(ctx, func(context.Context) error {
+					time.Sleep(tc.ackDelay)
+					return nil
+				})
+				time.Sleep(10 * time.Millisecond)
+				trace.WroteRequest(httptrace.WroteRequestInfo{})
+				if tc.retry {
+					time.Sleep(20 * time.Millisecond)
+					trace.GetConn("retry")
+					time.Sleep(10 * time.Millisecond)
+					trace.WroteRequest(httptrace.WroteRequestInfo{})
+				}
+				time.Sleep(200 * time.Millisecond)
+				a.markFirst(a.clock.elapsed())
+				time.Sleep(100 * time.Millisecond)
+				_, err = io.ReadAll(a.TrackBody(io.NopCloser(strings.NewReader("response"))))
+				require.NoError(t, err)
+				got := usageTimingFromContext(req.Context())
+				require.NotNil(t, got)
+				require.Equal(t, tc.wantAck, got.SendConfirmed)
+				wantSend := int64(10)
+				if tc.wantAck {
+					wantSend += tc.ackDelay.Milliseconds()
+				}
+				require.Equal(t, wantSend, got.SendMs)
+				require.Equal(t, got.TotalMs, *got.ReceiveMs+got.PrepareMs+got.SendMs+*got.FirstMs+*got.OutputMs)
+			})
+		})
+	}
 }

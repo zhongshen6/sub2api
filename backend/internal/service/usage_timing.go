@@ -15,13 +15,14 @@ import (
 // UsageTiming is separate from the scheduler's TTFT and the duration used for TPS.
 // Non-streaming responses have no observable boundary between first and output.
 type UsageTiming struct {
-	ReceivedAt time.Time `json:"received_at"`
-	ReceiveMs  *int64    `json:"receive_ms"` // nil: WS exposes complete messages, not the start of their upload.
-	PrepareMs  int64     `json:"prepare_ms"`
-	SendMs     int64     `json:"send_ms"`
-	FirstMs    *int64    `json:"first_ms"`
-	OutputMs   *int64    `json:"output_ms"`
-	TotalMs    int64     `json:"total_ms"`
+	ReceivedAt    time.Time `json:"received_at"`
+	ReceiveMs     *int64    `json:"receive_ms"` // nil: WS exposes complete messages, not the start of their upload.
+	PrepareMs     int64     `json:"prepare_ms"`
+	SendMs        int64     `json:"send_ms"`
+	SendConfirmed bool      `json:"send_confirmed,omitempty"`
+	FirstMs       *int64    `json:"first_ms"`
+	OutputMs      *int64    `json:"output_ms"`
+	TotalMs       int64     `json:"total_ms"`
 }
 
 type usageClockKey struct{}
@@ -39,6 +40,9 @@ type UsageAttempt struct {
 	clock                *usageClock
 	mu                   sync.Mutex
 	connect, sent, first time.Duration
+	confirmed            time.Duration
+	ping                 func(context.Context) error
+	generation           uint64
 	last                 atomic.Int64
 }
 
@@ -91,6 +95,9 @@ func (a *UsageAttempt) beginSend() {
 	if a != nil {
 		a.mu.Lock()
 		a.connect, a.sent = a.clock.elapsed(), 0
+		a.confirmed = 0
+		a.ping = nil
+		a.generation++
 		a.mu.Unlock()
 	}
 }
@@ -99,6 +106,37 @@ func (a *UsageAttempt) finishSend() {
 	if a != nil {
 		a.mu.Lock()
 		a.sent = a.clock.elapsed()
+		ping, generation := a.ping, a.generation
+		a.mu.Unlock()
+		if ping != nil {
+			// The HTTP/2 transport owns frame ordering. Never wait for the
+			// measurement on the request or response processing goroutine.
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if ping(ctx) != nil {
+					return
+				}
+				ack := a.clock.elapsed()
+				a.mu.Lock()
+				if a.generation == generation && ack >= a.sent {
+					a.confirmed = ack
+				}
+				a.mu.Unlock()
+			}()
+		}
+	}
+}
+
+type usageAttemptKey struct{}
+
+// Bind the actual selected HTTP/2 connection, including transport-level
+// retries. A failed attempt must not update the next account's measurement.
+func BindUsageSendPing(ctx context.Context, ping func(context.Context) error) {
+	a, _ := ctx.Value(usageAttemptKey{}).(*UsageAttempt)
+	if a != nil {
+		a.mu.Lock()
+		a.ping = ping
 		a.mu.Unlock()
 	}
 }
@@ -108,6 +146,7 @@ func TraceUsageAttempt(ctx context.Context) (context.Context, *UsageAttempt) {
 	if a == nil {
 		return ctx, nil
 	}
+	ctx = context.WithValue(ctx, usageAttemptKey{}, a)
 	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GetConn: func(string) { a.beginSend() },
 		WroteRequest: func(info httptrace.WroteRequestInfo) {
@@ -219,10 +258,15 @@ func usageTimingFromContext(ctx context.Context) *UsageTiming {
 	if clock == nil {
 		return nil
 	}
-	a := clock.active.Load()
+	return clock.active.Load().Snapshot()
+}
+
+// Snapshot freezes the observed boundaries without waiting for a late ACK.
+func (a *UsageAttempt) Snapshot() *UsageTiming {
 	if a == nil {
 		return nil
 	}
+	clock := a.clock
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	received, end := time.Duration(clock.received.Load()), time.Duration(a.last.Load())
@@ -230,7 +274,18 @@ func usageTimingFromContext(ctx context.Context) *UsageTiming {
 	if a.connect <= 0 || a.connect < received || a.sent < a.connect || end < a.sent {
 		return nil
 	}
-	return splitUsageTiming(clock.start, received, a.connect, a.sent, a.first, end)
+	sent := a.sent
+	// The first model event can beat the PING on a very fast request.
+	// Keep the locally observed boundary when using the ACK would make
+	// the first or output interval negative, or the probe timed out.
+	confirmed := a.confirmed >= sent && a.confirmed <= end &&
+		(a.first == 0 || a.confirmed <= a.first)
+	if confirmed {
+		sent = a.confirmed
+	}
+	t := splitUsageTiming(clock.start, received, a.connect, sent, a.first, end)
+	t.SendConfirmed = confirmed
+	return t
 }
 
 // Round cumulative offsets so the displayed phases add up exactly.

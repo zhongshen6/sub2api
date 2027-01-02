@@ -98,7 +98,7 @@ func TestBuildUpstreamTransport_HTTP2PingPolicy(t *testing.T) {
 }
 
 // 对端持续读取请求，只对 PING 的应答施加延迟；业务响应独立于 PING 定时发送。
-func serveHTTP2PingTestPeer(conn net.Conn, ackDelay, finishDelay time.Duration, headersEarly bool) error {
+func serveHTTP2PingTestPeer(conn net.Conn, ackDelay, finishDelay time.Duration, headersEarly bool, uploadProbe ...chan<- bool) error {
 	framer := http2.NewFramer(conn, conn)
 	type readResult struct {
 		frame http2.Frame
@@ -145,6 +145,7 @@ func serveHTTP2PingTestPeer(conn net.Conn, ackDelay, finishDelay time.Duration, 
 	var finishCh, ackCh <-chan time.Time
 	var streamID uint32
 	var pingData [8]byte
+	var requestEnded bool
 	for {
 		select {
 		case result := <-frames:
@@ -166,6 +167,7 @@ func serveHTTP2PingTestPeer(conn net.Conn, ackDelay, finishDelay time.Duration, 
 					return fmt.Errorf("意外重放请求：流 %d", frame.StreamID)
 				}
 				streamID = frame.StreamID
+				requestEnded = frame.StreamEnded()
 				if headersEarly {
 					if err := sendHeaders(streamID); err != nil {
 						return err
@@ -177,7 +179,12 @@ func serveHTTP2PingTestPeer(conn net.Conn, ackDelay, finishDelay time.Duration, 
 				finishTimer := time.NewTimer(finishDelay)
 				defer finishTimer.Stop()
 				finishCh = finishTimer.C
+			case *http2.DataFrame:
+				requestEnded = requestEnded || frame.StreamEnded()
 			case *http2.PingFrame:
+				if !frame.IsAck() && len(uploadProbe) != 0 {
+					uploadProbe[0] <- requestEnded
+				}
 				if !frame.IsAck() && ackDelay >= 0 {
 					pingData = frame.Data
 					ackTimer := time.NewTimer(ackDelay)

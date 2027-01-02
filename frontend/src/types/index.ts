@@ -1891,6 +1891,7 @@ export interface UsageLog {
     receive_ms: number | null
     prepare_ms: number
     send_ms: number
+    send_confirmed?: boolean
     first_ms: number | null
     output_ms: number | null
     total_ms: number

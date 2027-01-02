@@ -129,11 +129,12 @@ type openAIHTTP2Settings struct {
 // 记录客户端实例及其元数据，用于连接池管理和淘汰策略
 type upstreamClientEntry struct {
 	client       *http.Client // HTTP 客户端实例
-	proxyKey     string       // 代理标识（用于检测代理变更）
-	poolKey      string       // 连接池配置标识（用于检测配置变更）
-	protocolMode string       // 协议模式（default/long_stream_h2/openai_h1/openai_h2/openai_h1_fallback）
-	lastUsed     int64        // 最后使用时间戳（纳秒），用于 LRU 淘汰
-	inFlight     int64        // 当前进行中的请求数，>0 时不可淘汰
+	sendPingPool *sendPingPool
+	proxyKey     string // 代理标识（用于检测代理变更）
+	poolKey      string // 连接池配置标识（用于检测配置变更）
+	protocolMode string // 协议模式（default/long_stream_h2/openai_h1/openai_h2/openai_h1_fallback）
+	lastUsed     int64  // 最后使用时间戳（纳秒），用于 LRU 淘汰
+	inFlight     int64  // 当前进行中的请求数，>0 时不可淘汰
 }
 
 type openAIHTTP2FallbackState struct {
@@ -784,7 +785,7 @@ func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, a
 	}
 
 	// 缓存未命中或需要重建，创建新客户端
-	transport, err := buildUpstreamTransport(settings, parsedProxy, protocolMode)
+	transport, pingPool, err := buildUpstreamTransportWithSendPing(settings, parsedProxy, protocolMode)
 	if err != nil {
 		s.mu.Unlock()
 		return nil, fmt.Errorf("build transport: %w", err)
@@ -795,6 +796,7 @@ func (s *httpUpstreamService) getClientEntry(proxyURL string, accountID int64, a
 	}
 	entry := &upstreamClientEntry{
 		client:       client,
+		sendPingPool: pingPool,
 		proxyKey:     proxyKey,
 		poolKey:      poolKey,
 		protocolMode: protocolMode,
@@ -839,6 +841,9 @@ func (s *httpUpstreamService) removeClientLocked(key string, entry *upstreamClie
 		// 关闭空闲连接，释放系统资源
 		// 注意：这不会中断活跃连接
 		entry.client.CloseIdleConnections()
+		if entry.sendPingPool != nil && atomic.LoadInt64(&entry.inFlight) == 0 {
+			entry.sendPingPool.closeIdleEntry()
+		}
 	}
 }
 
@@ -1398,6 +1403,12 @@ func newUpstreamDialer() *net.Dialer {
 //   - IdleConnTimeout: 空闲连接超时（超时后关闭）
 //   - ResponseHeaderTimeout: 等待响应头超时（不影响流式传输）
 func buildUpstreamTransport(settings poolSettings, proxyURL *url.URL, protocolMode string) (*http.Transport, error) {
+	transport, _, err := buildUpstreamTransportWithSendPing(settings, proxyURL, protocolMode)
+	return transport, err
+}
+
+func buildUpstreamTransportWithSendPing(settings poolSettings, proxyURL *url.URL, protocolMode string) (*http.Transport, *sendPingPool, error) {
+	var pingPool *sendPingPool
 	transport := &http.Transport{
 		DialContext:           newUpstreamDialer().DialContext,
 		TLSHandshakeTimeout:   defaultUpstreamTLSHandshakeTimeout,
@@ -1412,8 +1423,13 @@ func buildUpstreamTransport(settings poolSettings, proxyURL *url.URL, protocolMo
 		transport.ForceAttemptHTTP2 = true
 		// 显式配置 http2 并启用 PING 健康探测，剔除代理/NAT 静默掐断的死连接，
 		// 避免请求挂在死连接上直到 TCP 重传超时（分钟级）。
-		if _, err := enableHTTP2KeepAlive(transport, protocolMode); err != nil {
-			return nil, err
+		h2, err := enableHTTP2KeepAlive(transport, protocolMode)
+		if err != nil {
+			return nil, nil, err
+		}
+		if protocolMode == upstreamProtocolModeOpenAIH2 && h2 != nil && h2.ConnPool != nil {
+			pingPool = &sendPingPool{ClientConnPool: h2.ConnPool, conns: make(map[*http2.ClientConn]*sendPingState)}
+			h2.ConnPool = pingPool
 		}
 	case upstreamProtocolModeOpenAIH1:
 		transport.ForceAttemptHTTP2 = false
@@ -1424,9 +1440,9 @@ func buildUpstreamTransport(settings poolSettings, proxyURL *url.URL, protocolMo
 		transport.TLSNextProto = make(map[string]func(string, *tls.Conn) http.RoundTripper)
 	}
 	if err := proxyutil.ConfigureTransportProxy(transport, proxyURL); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return transport, nil
+	return transport, pingPool, nil
 }
 
 // enableHTTP2KeepAlive 在 http.Transport 上显式配置 HTTP/2 并启用连接健康探测。
@@ -1439,6 +1455,13 @@ func enableHTTP2KeepAlive(transport *http.Transport, protocolMode string) (*http
 		return nil, err
 	}
 	if h2 != nil {
+		// Explicit protocols also make the x/net http2legacy build compatible
+		// with Go 1.27's transport configuration and h2c test peers.
+		if transport.Protocols == nil {
+			transport.Protocols = new(http.Protocols)
+			transport.Protocols.SetHTTP1(true)
+			transport.Protocols.SetHTTP2(true)
+		}
 		h2.ReadIdleTimeout = longStreamHTTP2ReadIdleTimeout
 		h2.PingTimeout = longStreamHTTP2PingTimeout
 		if protocolMode == upstreamProtocolModeOpenAIH2 {

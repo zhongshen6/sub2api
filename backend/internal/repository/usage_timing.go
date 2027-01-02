@@ -7,8 +7,8 @@ import (
 	"github.com/lib/pq"
 )
 
-// Store six numbers rather than a per-request JSON object. The last phase
-// follows from the total, so it cannot drift from the other four phases.
+// Store six numbers and an optional ACK flag instead of a per-request JSON
+// object. The output phase follows from the total and cannot drift.
 func encodeUsageTiming(t *service.UsageTiming) pq.Int64Array {
 	if t == nil {
 		return nil
@@ -20,16 +20,21 @@ func encodeUsageTiming(t *service.UsageTiming) pq.Int64Array {
 	if t.FirstMs != nil {
 		first = *t.FirstMs
 	}
-	return pq.Int64Array{t.ReceivedAt.UnixMilli(), receive, t.PrepareMs, t.SendMs, first, t.TotalMs}
+	v := pq.Int64Array{t.ReceivedAt.UnixMilli(), receive, t.PrepareMs, t.SendMs, first, t.TotalMs}
+	// Existing six-element rows retain the original local-write semantics.
+	if t.SendConfirmed {
+		v = append(v, 1)
+	}
+	return v
 }
 
 func decodeUsageTiming(v pq.Int64Array) *service.UsageTiming {
-	if len(v) != 6 {
+	if len(v) != 6 && len(v) != 7 {
 		return nil
 	}
 	t := &service.UsageTiming{
 		ReceivedAt: time.UnixMilli(v[0]).UTC(), PrepareMs: v[2],
-		SendMs: v[3], TotalMs: v[5],
+		SendMs: v[3], TotalMs: v[5], SendConfirmed: len(v) == 7 && v[6] == 1,
 	}
 	// The sentinel is not a duration. WS totals deliberately exclude upload.
 	var receive int64

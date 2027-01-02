@@ -409,6 +409,8 @@ export default {
     latencyWSReceiveHint: 'WebSocket 无法准确测量接收耗时。时间从收到本轮完整消息起算，总计不含上传和轮次间的等待。',
     latencyPrepare: '转换',
     latencySend: '发送',
+    latencySendConfirmedHint: '上游 HTTP/2 已确认收到请求数据，包含确认消息的返回时间',
+    latencySendLocalHint: '本地写入完成，未获得可用于计时的远端 HTTP/2 确认',
     latencyOutput: '输出',
     latencyTotal: '总计',
     latencyPrepareHint: '接收完成至最终一次发送，含调度、等待、重试和请求构建',

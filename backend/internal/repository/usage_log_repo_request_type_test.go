@@ -30,6 +30,10 @@ func TestUsageLogWSReceiveRoundTrip(t *testing.T) {
 	got = decodeUsageTiming(encodeUsageTiming(timing))
 	require.NotNil(t, got.ReceiveMs)
 	require.Zero(t, *got.ReceiveMs)
+	timing.SendConfirmed = true
+	got = decodeUsageTiming(encodeUsageTiming(timing))
+	require.True(t, got.SendConfirmed)
+	require.Equal(t, int64(40), *got.OutputMs)
 }
 
 func TestUsageLogArrivalOrder(t *testing.T) {

@@ -404,6 +404,8 @@ export default {
     latencyWSReceiveHint: 'WebSocket receive time cannot be measured accurately. Timing starts when the complete message arrives. Total excludes upload and idle time between turns.',
     latencyPrepare: 'Prep',
     latencySend: 'Send',
+    latencySendConfirmedHint: 'Upstream HTTP/2 acknowledged the request data; includes the return time of the acknowledgement',
+    latencySendLocalHint: 'Local write completed; no usable remote HTTP/2 acknowledgement',
     latencyOutput: 'Output',
     latencyTotal: 'Total',
     latencyPrepareHint: 'Body received to final send attempt, including scheduling, queueing, retries and request construction',

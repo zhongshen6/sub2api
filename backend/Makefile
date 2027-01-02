@@ -4,21 +4,21 @@ VERSION ?= $(shell ./scripts/resolve-version.sh)
 LDFLAGS ?= -s -w -X main.Version=$(VERSION)
 
 build:
-	CGO_ENABLED=0 go build -ldflags="$(LDFLAGS)" -trimpath -o bin/server ./cmd/server
+	CGO_ENABLED=0 go build -tags=http2legacy -ldflags="$(LDFLAGS)" -trimpath -o bin/server ./cmd/server
 
 generate:
 	go generate ./ent
 	go generate ./cmd/server
 
 test:
-	go test ./...
+	go test -tags=http2legacy ./...
 	golangci-lint run ./...
 
 test-unit:
-	go test -tags=unit ./...
+	go test -tags=unit,http2legacy ./...
 
 test-integration:
-	go test -tags=integration ./...
+	go test -tags=integration,http2legacy ./...
 
 test-e2e:
 	./scripts/e2e-test.sh

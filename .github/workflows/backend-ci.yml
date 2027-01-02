@@ -23,6 +23,9 @@ jobs:
       - name: Custom routing and effective account status
         working-directory: backend
         run: go test -tags unit ./internal/service ./internal/handler ./internal/repository ./internal/model -run 'Test.*(CustomRouting|EffectiveStatusSort|OpenAIReasoningResponseHeader|OpenAI.*(Schedul|Sticky|Compact|Failover|Passthrough|Upstream|Streaming|CurrentPriority)|ErrorPassthrough|SelectAccountWithSchedulerForImages)' -count=1
+      - name: HTTP/2 send confirmation and connection lifecycle
+        working-directory: backend
+        run: go test -tags=http2legacy ./internal/repository ./internal/service -run 'Test(BuildUpstreamTransport|EnableHTTP2KeepAlive|HTTPUpstreamHTTP2Close|UsageTiming|UsageLogWSReceiveRoundTrip)' -count=1
 
   shell:
     runs-on: macos-15
